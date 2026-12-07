@@ -71,6 +71,13 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     const closeSheet = () => setSheetOpen(false);
     const hideSidebar = !!store.hideSidebar;
     useKeyboardFocus(mobile);
+    // The sheet covers the whole page: an open keyboard goes away and the page is back at the top, Safari on iOS leaves the
+    // fixed sheet partly outside of the shifted view otherwise (a white page)
+    useEffect(() => {
+        if (!mobile || !sheetOpen) return;
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        window.scrollTo(0, 0);
+    }, [mobile, sheetOpen]);
     // The workspace belongs to the note that is shown, it is closed when another one is opened
     const [workspaceOpen, setWorkspaceOpen] = useState(false);
     useEffect(() => {

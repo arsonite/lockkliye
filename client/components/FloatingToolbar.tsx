@@ -15,7 +15,7 @@
 
 // TeaType
 import { TeaButton } from '@teatype/components';
-import { BookmarkIcon, ColorIcon, HighlightIcon, LinkIcon } from '@teatype/icons';
+import { ColorIcon, HighlightIcon, LinkIcon } from '@teatype/icons';
 
 // React imports
 import { useState } from 'react';
@@ -24,7 +24,7 @@ import { useState } from 'react';
 import useHeldModifiers from '@/hooks/useHeldModifiers';
 
 // Types
-import { HYPERLINKS_ENABLED, iNote, iPalette, tFormatMode } from '@/types';
+import { HYPERLINKS_ENABLED, iPalette, tFormatMode } from '@/types';
 import { enabledOf } from '@/tools/palette';
 import { shortcutBase, shortcutKey, shortcutText } from '@/tools/shortcuts';
 import type { tShortcutId } from '@/tools/shortcuts';
@@ -34,10 +34,6 @@ interface iFloatingToolbarProps {
     selectedColor: string;
     palette: iPalette;
     selectedSize: string;
-    anchorNotes: iNote[];
-    selectedAnchorId?: string | null;
-
-    onAnchorChange: (noteId: string) => void;
     onFormatModeChange: (mode: tFormatMode) => void;
     onColorChange: (color: string) => void;
     onSizeChange: (size: string) => void;
@@ -83,35 +79,17 @@ const FloatingToolbar: React.FC<iFloatingToolbarProps> = ({
     selectedColor,
     palette,
     selectedSize: _selectedSize,
-    anchorNotes,
-    selectedAnchorId,
-    onAnchorChange,
     onFormatModeChange,
     onColorChange,
     onSizeChange,
 }) => {
     const [showSizeMenu, setShowSizeMenu] = useState(false);
     const heldModifiers = useHeldModifiers();
-    const anchorHinted = heldModifiers === shortcutBase('anchor').toLowerCase();
     const sizeHinted = heldModifiers === shortcutBase('sizeTitle').toLowerCase();
     const colorsVisible = formatMode === 'color' || formatMode === 'highlight';
     // The color shortcut picks a color of the second bar
     const colorsHinted = colorsVisible && heldModifiers === shortcutBase('colorPick').toLowerCase();
     const colors = enabledOf('text', palette);
-    const [anchorQuery, setAnchorQuery] = useState('');
-    const matchingAnchors = anchorNotes.filter((note) =>
-        note.title.toLowerCase().includes(anchorQuery.trim().toLowerCase()),
-    );
-
-    // Anchor mode applies the chosen anchor note, so one is picked as soon as the mode starts
-    const toggleAnchorMode = () => {
-        setAnchorQuery('');
-        if (formatMode === 'anchor') {
-            onFormatModeChange(null);
-            return;
-        }
-        onFormatModeChange('anchor');
-    };
 
     // Check if current format mode is a size mode
     const isSizeMode = SIZE_MODES.includes(formatMode as (typeof SIZE_MODES)[number]);
@@ -156,71 +134,6 @@ const FloatingToolbar: React.FC<iFloatingToolbarProps> = ({
                                 </TeaButton>
                             );
                         })}
-
-                    {/* Anchor button with the list of anchor notes */}
-                    <div className='floating-toolbar__size-wrapper'>
-                        <TeaButton
-                            variant='borderless'
-                            size='xs'
-                            iconOnly
-                            disableRipple
-                            active={formatMode === 'anchor'}
-                            className={anchorHinted ? 'floating-toolbar__btn--hint' : undefined}
-                            onClick={toggleAnchorMode}
-                            onMouseDown={(e) => e.preventDefault()}
-                            title={`Anchor (${shortcutText('anchor')}): click words to link them to an anchor note, Ctrl+click opens it`}
-                        >
-                            <span className='floating-toolbar__icon'>
-                                <BookmarkIcon />
-                            </span>
-                            {anchorHinted && <span className='floating-toolbar__key'>{shortcutKey('anchor')}</span>}
-                        </TeaButton>
-
-                        {formatMode === 'anchor' && (
-                            <div className='floating-toolbar__size-menu floating-toolbar__anchor-menu'>
-                                {anchorNotes.length === 0 ? (
-                                    <div className='floating-toolbar__anchor-empty'>
-                                        No anchor notes yet. Use the bookmark button next to a note title.
-                                    </div>
-                                ) : (
-                                    <>
-                                        <input
-                                            className='floating-toolbar__anchor-search'
-                                            type='search'
-                                            placeholder='Search anchors...'
-                                            value={anchorQuery}
-                                            onChange={(e) => setAnchorQuery(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter' && matchingAnchors.length > 0) {
-                                                    onAnchorChange(matchingAnchors[0].id);
-                                                }
-                                            }}
-                                        />
-                                        <div className='floating-toolbar__anchor-list'>
-                                            {matchingAnchors.length === 0 ? (
-                                                <div className='floating-toolbar__anchor-empty'>No match</div>
-                                            ) : (
-                                                matchingAnchors.map((note) => (
-                                                    <TeaButton
-                                                        key={note.id}
-                                                        variant='borderless'
-                                                        size='small'
-                                                        fullWidth
-                                                        align='start'
-                                                        active={note.id === selectedAnchorId}
-                                                        onClick={() => onAnchorChange(note.id)}
-                                                        onMouseDown={(e) => e.preventDefault()}
-                                                    >
-                                                        {note.title}
-                                                    </TeaButton>
-                                                ))
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        )}
-                    </div>
 
                     {/* Size button with dropdown */}
                     <div className='floating-toolbar__size-wrapper'>

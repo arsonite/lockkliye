@@ -531,7 +531,7 @@
         font-style: italic;
     }
 
-    // Between undo and redo: the number of changes, over the list that unfolds above it and widens the box
+    // Between undo and redo: the number of changes, under the list that unfolds above it and widens the box
     &__history {
         display: flex;
         flex-direction: column;
@@ -553,9 +553,8 @@
             pointer-events: none;
         }
 
-        // The mouse is over it: the number folds out into its label ...
+        // The mouse is over it: the number folds out into its label and the list unfolds, in one go
         &--label:not(&--empty) {
-            width: 116px;
             opacity: 1;
             background: var(--bg-glass);
             backdrop-filter: blur(20px) saturate(180%);
@@ -569,7 +568,7 @@
             }
         }
 
-        // ... and then the list of changes unfolds, pushing undo and redo apart
+        // The list pushes undo and redo apart
         &--open:not(&--empty) {
             width: 280px;
 

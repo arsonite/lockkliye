@@ -30,10 +30,23 @@
         outline-offset 0s;
     min-height: 48px;
 
+    // A phone shows every block at the full width, the text scrolls inside it
+    @media (max-width: 768px) {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
     // A block is never narrower than its title, the sizer below is the width the title needs
     &--has-title {
         margin-top: 20px;
         min-width: min-content;
+
+        // The long text scrolls inside the block, it does not widen it
+        @media (max-width: 768px) {
+            min-width: 0;
+        }
     }
 
     &__title {
@@ -253,6 +266,18 @@
     white-space: pre-wrap;
     word-wrap: break-word;
     tab-size: 4;
+
+    // A phone keeps a line in one piece: a line wider than the screen scrolls sideways inside its block
+    @media (max-width: 768px) {
+        white-space: pre;
+        word-wrap: normal;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+    }
 
     // An empty editor keeps the width of its placeholder, or the block shrinks to nothing when it is clicked
     &:empty,

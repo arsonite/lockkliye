@@ -44,8 +44,13 @@ $block-edge: 15px;
 
     &__item {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 10px;
+
+        // The box stays at the first line of an item that wraps
+        > :first-child {
+            margin-top: 6px;
+        }
 
         &--done .checklist__text {
             color: var(--text-tertiary);
@@ -66,6 +71,9 @@ $block-edge: 15px;
         border: none;
         color: var(--text-primary);
         font: inherit;
+        line-height: 1.5;
+        overflow: hidden;
+        resize: none;
 
         &:focus {
             outline: none;

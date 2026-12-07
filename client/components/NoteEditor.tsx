@@ -206,17 +206,8 @@ export const NoteEditor = ({
     };
     const undoKeys = keysLeft('undo');
     const redoKeys = keysLeft('redo');
-    // The number of changes folds out into its label first, the list of them follows
+    // The mouse over the changes opens the label and the list together, in one width
     const [historyHover, setHistoryHover] = useState(false);
-    const [historyUnfolded, setHistoryUnfolded] = useState(false);
-    useEffect(() => {
-        if (!historyHover) {
-            setHistoryUnfolded(false);
-            return;
-        }
-        const timer = setTimeout(() => setHistoryUnfolded(true), 220);
-        return () => clearTimeout(timer);
-    }, [historyHover]);
 
     // A list that was opened by a tap closes with a tap anywhere else
     useEffect(() => {
@@ -539,7 +530,7 @@ export const NoteEditor = ({
         <div key='workspace-drop' className='note-editor__block-wrapper'>
             <div
                 className='note-editor__block-placeholder'
-                style={{ height: drop.height, marginBottom: 7, width: drop.widthPercent ? `${drop.widthPercent}%` : undefined }}
+                style={{ height: drop.height, marginBottom: 7, width: drop.widthPercent && !mobile ? `${drop.widthPercent}%` : undefined }}
             />
         </div>
     );
@@ -620,18 +611,21 @@ export const NoteEditor = ({
                     selectedColor={selectedColor}
                     palette={palette}
                     selectedSize={selectedSize}
-                    anchorNotes={anchorNotes}
-                    selectedAnchorId={selectedAnchorId}
-                    onAnchorChange={onAnchorChange}
                     onFormatModeChange={onFormatModeChange}
                     onColorChange={onColorChange}
                     onSizeChange={onSizeChange}
                 />
                 <MiscToolbar
+                    formatMode={formatMode}
+                    anchorNotes={anchorNotes}
+                    selectedAnchorId={selectedAnchorId}
+                    onAnchorChange={onAnchorChange}
+                    onFormatModeChange={onFormatModeChange}
                     locked={isLocked(note)}
                     unlocked={locksOpen}
                     onLockAll={onLockAll}
                     workspaceOpen={workspaceOpen}
+                    workspaceCount={note.workspace?.length ?? 0}
                     onWorkspaceToggle={onWorkspaceToggle}
                 />
             </div>
@@ -1083,7 +1077,7 @@ export const NoteEditor = ({
                         ref={historyRef}
                         className={`note-editor__history ${historyCount === 0 ? 'note-editor__history--empty' : ''} ${
                             historyHover || showHistory ? 'note-editor__history--label' : ''
-                        } ${historyUnfolded || showHistory ? 'note-editor__history--open' : ''}`}
+                        } ${historyHover || showHistory ? 'note-editor__history--open' : ''}`}
                         onPointerEnter={(e) => e.pointerType === 'mouse' && setHistoryHover(true)}
                         onPointerLeave={(e) => e.pointerType === 'mouse' && setHistoryHover(false)}
                     >

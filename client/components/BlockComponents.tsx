@@ -14,7 +14,7 @@
  */
 
 // React imports
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 // TeaType
 import { PlusIcon, XIcon } from '@teatype/icons';
@@ -46,9 +46,26 @@ const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void
 
 export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iChecklistData>) => {
     const { items } = data;
-    const inputs = useRef(new Map<string, HTMLInputElement>());
+    const inputs = useRef(new Map<string, HTMLTextAreaElement>());
+    const listRef = useRef<HTMLDivElement>(null);
     // The item that gets the focus once the list is rendered again
     const focusNext = useRef<string | null>(null);
+
+    // An item grows with its text, field-sizing is not there in Safari
+    const fit = () =>
+        inputs.current.forEach((input) => {
+            input.style.height = 'auto';
+            input.style.height = `${input.scrollHeight}px`;
+        });
+    useLayoutEffect(fit);
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list) return;
+        // The width of the list decides where a line breaks
+        const observer = new ResizeObserver(fit);
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         if (focusNext.current) {
@@ -76,16 +93,17 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
     };
 
     return (
-        <div className='checklist'>
+        <div ref={listRef} className='checklist'>
             {items.map((item, index) => (
                 <div key={item.id} className={`checklist__item ${item.done ? 'checklist__item--done' : ''}`}>
                     <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
-                    <input
+                    <textarea
                         ref={(element) => {
                             if (element) inputs.current.set(item.id, element);
                             else inputs.current.delete(item.id);
                         }}
                         className='checklist__text'
+                        rows={1}
                         placeholder='Item'
                         spellCheck={false}
                         value={item.text}

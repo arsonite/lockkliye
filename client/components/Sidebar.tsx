@@ -356,6 +356,39 @@ export const Sidebar = ({
               ]
             : [];
 
+    const orderItems = (note: iNote): iMenuItem[] => {
+        const group = orderGroup(note);
+        const index = group.findIndex((n) => n.id === note.id);
+        return [
+            ...(index > 0
+                ? [
+                      {
+                          label: 'Move up',
+                          icon: (
+                              <span style={{ display: 'inline-flex', transform: 'rotate(-90deg)' }}>
+                                  <ChevronIcon />
+                              </span>
+                          ),
+                          onClick: () => moveNoteBy(note, -1),
+                      },
+                  ]
+                : []),
+            ...(index >= 0 && index < group.length - 1
+                ? [
+                      {
+                          label: 'Move down',
+                          icon: (
+                              <span style={{ display: 'inline-flex', transform: 'rotate(90deg)' }}>
+                                  <ChevronIcon />
+                              </span>
+                          ),
+                          onClick: () => moveNoteBy(note, 1),
+                      },
+                  ]
+                : []),
+        ];
+    };
+
     const noteMenu = (note: iNote): iMenuItem[] =>
         note.isTemplate
             ? [
@@ -366,10 +399,10 @@ export const Sidebar = ({
                   },
                   ...moveItem(note),
                   { label: 'Convert to note', icon: <NoteIcon />, onClick: () => onSetTemplate(note.id, false) },
-                  lockItem(note),
                   { label: 'Delete template', icon: <TrashIcon />, danger: true, onClick: () => handleNoteDelete(note) },
               ]
             : [
+                  ...orderItems(note),
                   ...moveItem(note),
                   ...(note.pinned === 'folder'
                       ? []
@@ -449,6 +482,22 @@ export const Sidebar = ({
         }
     };
 
+    // The notes that are ordered among each other: the globally pinned ones at the top of the sidebar, and the pinned and the
+    // other notes of a folder each. A note can only take a place in its own group, the lists show the pinned ones first
+    const orderGroup = (note: iNote): iNote[] => {
+        if (note.pinned === 'global') return pinnedNotes;
+        return notesIn(folderOfNote(note)).filter((n) => !!n.pinned === !!note.pinned);
+    };
+
+    const placeNote = (note: iNote, sequence: string[]) => {
+        const containerId = note.pinned === 'global' ? null : folderOfNote(note);
+        onOrderNotes(containerId, sequence);
+        if (containerId === null) {
+            setRootSort('manual');
+            localStorage.setItem(ROOT_SORT_KEY, 'manual');
+        }
+    };
+
     // A note dropped on another note takes the place before it, the folder then keeps the order that was dragged
     const dropBefore = (event: React.DragEvent, target: iNote) => {
         event.preventDefault();
@@ -456,23 +505,41 @@ export const Sidebar = ({
         setDropTarget(null);
         const item = dragged.current;
         dragged.current = null;
-        if (!item || item.type !== 'note' || item.id === target.id || target.pinned === 'global') {
+        const moving = item?.type === 'note' ? listed.find((note) => note.id === item.id) : undefined;
+        if (!moving || moving.id === target.id) {
             return;
         }
-        const containerId = folderOfNote(target);
-        const sequence = notesIn(containerId)
-            .filter((note) => note.id !== item.id)
+        const global = target.pinned === 'global';
+        if (global !== (moving.pinned === 'global')) {
+            return;
+        }
+        const containerId = global ? null : folderOfNote(target);
+        if (!global && folderOfNote(moving) !== containerId) {
+            onMoveNote(moving.id, containerId);
+        }
+        const sequence = orderGroup(target)
+            .filter((note) => note.id !== moving.id)
             .map((note) => note.id);
-        sequence.splice(sequence.indexOf(target.id), 0, item.id);
+        sequence.splice(sequence.indexOf(target.id), 0, moving.id);
+        placeNote(target, sequence);
+    };
+
+    // A note one place up or down in its list, for where it cannot be dragged
+    const moveNoteBy = (note: iNote, step: -1 | 1) => {
+        const sequence = orderGroup(note).map((n) => n.id);
+        const from = sequence.indexOf(note.id);
+        const to = from + step;
+        if (from < 0 || to < 0 || to >= sequence.length) return;
+        sequence.splice(to, 0, sequence.splice(from, 1)[0]);
+        placeNote(note, sequence);
+    };
+
+    // A note is dropped before another one unless that is in the other list of pinned notes
+    const canDropBefore = (target: iNote): boolean => {
+        const item = dragged.current;
+        if (item?.type !== 'note' || item.id === target.id) return false;
         const moving = listed.find((note) => note.id === item.id);
-        if (moving && folderOfNote(moving) !== containerId) {
-            onMoveNote(item.id, containerId);
-        }
-        onOrderNotes(containerId, sequence);
-        if (containerId === null) {
-            setRootSort('manual');
-            localStorage.setItem(ROOT_SORT_KEY, 'manual');
-        }
+        return !!moving && (moving.pinned === 'global') === (target.pinned === 'global');
     };
 
     const dragOver = (event: React.DragEvent, target: string) => {
@@ -514,7 +581,7 @@ export const Sidebar = ({
             onContextMenu={(event) => openMenu(event, noteMenu(note))}
             onDragStart={(event) => startDrag(event, { type: 'note', id: note.id })}
             onDragEnd={() => setDropTarget(null)}
-            onDragOver={(event) => dragged.current?.type === 'note' && dragged.current.id !== note.id && dragOver(event, `before:${note.id}`)}
+            onDragOver={(event) => canDropBefore(note) && dragOver(event, `before:${note.id}`)}
             onDragLeave={() => setDropTarget((current) => (current === `before:${note.id}` ? null : current))}
             onDrop={(event) => dropBefore(event, note)}
             onKeyDown={(event) => event.key === 'Enter' && onNoteSelect(note.id)}

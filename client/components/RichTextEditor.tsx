@@ -67,7 +67,8 @@ interface iLinkModalState {
     currentLink?: string;
     isOpen: boolean;
     position: { x: number; y: number };
-    wordId: string | null;
+    // Where the words are: blurring the editor to type the URL gives them new ids
+    wordIndexes: number[];
     wordText: string;
 }
 
@@ -155,7 +156,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     // Link modal state
     const [linkModal, setLinkModal] = useState<iLinkModalState>({
         isOpen: false,
-        wordId: null,
+        wordIndexes: [],
         currentLink: undefined,
         wordText: '',
         position: { x: 0, y: 0 },
@@ -661,10 +662,17 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     const applyToSelectionRef = useRef(applyFormattingToSelection);
     applyToSelectionRef.current = applyFormattingToSelection;
 
+    const openLinkForSelectionRef = useRef<() => void>(() => undefined);
+
     // Handle format mode changes - apply to selection when format mode is activated
     useEffect(() => {
         // A color or an anchor still has to be chosen, its mode stays open until then
         if (!formatMode || PICKED_MODES.includes(formatMode)) return;
+        // Text that is selected gets its link from the dialog, without a selection the next click on a word does
+        if (formatMode === 'link') {
+            const timer = setTimeout(() => openLinkForSelectionRef.current(), 10);
+            return () => clearTimeout(timer);
+        }
         // Small delay to let selection settle. It must not be cancelled by a re-render, the mode would never be applied then.
         const timer = setTimeout(() => applyToSelectionRef.current(), 10);
         return () => clearTimeout(timer);
@@ -730,6 +738,44 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         for (let i = 0; i < count; i++) selection?.modify('extend', 'backward', 'character');
     };
 
+    // Enter in a list continues it, or ends it on an empty item. False when the caret is not in a list.
+    const continuing = useRef(false);
+    const continueList = useCallback((): boolean => {
+        // The commands below send their own input events
+        if (continuing.current) return false;
+        const line = lineBeforeCaret();
+        const next = line?.length ? nextLineStart(line, listOptions) : null;
+        if (!line || !next) return false;
+        // An empty item ends the list
+        const empty = line.filter((word) => !isIndentWord(word.text)).length === 1;
+        continuing.current = true;
+        try {
+            if (empty) {
+                window.getSelection()?.modify('extend', 'backward', 'lineboundary');
+                document.execCommand('delete');
+            } else {
+                document.execCommand('insertLineBreak');
+                document.execCommand('insertText', false, `${next} `);
+            }
+        } finally {
+            continuing.current = false;
+        }
+        return true;
+    }, [lineBeforeCaret, listOptions]);
+
+    // A touch keyboard does not always send a key that can be stopped (Enter arrives as "Unidentified"), the paragraph it
+    // inserts would then come on top of the item that was made: that break is taken over here as well
+    useEffect(() => {
+        const editor = editorRef.current;
+        if (!editor) return;
+        const onBeforeInput = (event: InputEvent) => {
+            if (event.inputType !== 'insertParagraph') return;
+            if (continueList()) event.preventDefault();
+        };
+        editor.addEventListener('beforeinput', onBeforeInput);
+        return () => editor.removeEventListener('beforeinput', onBeforeInput);
+    }, [continueList]);
+
     // Handle keyboard shortcuts
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
@@ -751,22 +797,9 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                         return;
                     }
                 }
-                if (e.key === 'Enter' && !e.shiftKey) {
-                    const line = lineBeforeCaret();
-                    const next = line?.length ? nextLineStart(line, listOptions) : null;
-                    if (line && next) {
-                        e.preventDefault();
-                        // An empty item ends the list
-                        const empty = line.filter((word) => !isIndentWord(word.text)).length === 1;
-                        if (empty) {
-                            window.getSelection()?.modify('extend', 'backward', 'lineboundary');
-                            document.execCommand('delete');
-                        } else {
-                            document.execCommand('insertLineBreak');
-                            document.execCommand('insertText', false, `${next} `);
-                        }
-                        return;
-                    }
+                if (e.key === 'Enter' && !e.shiftKey && continueList()) {
+                    e.preventDefault();
+                    return;
                 }
             }
 
@@ -792,7 +825,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
             // Regular Enter inserts newline (default contenteditable behavior)
         },
-        [onAddBlockAfter, listOptions, lineBeforeCaret],
+        [onAddBlockAfter, listOptions, lineBeforeCaret, continueList],
     );
 
     // Opens the menu of the selected text at a point, false when nothing of this editor is selected
@@ -855,10 +888,10 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     // Handle saving a link to a word
     const handleLinkSave = useCallback(
         (url: string) => {
-            if (!linkModal.wordId) return;
+            if (linkModal.wordIndexes.length === 0) return;
 
-            const newWords = wordsRef.current.map((word) => {
-                if (word.id === linkModal.wordId) {
+            const newWords = wordsRef.current.map((word, index) => {
+                if (linkModal.wordIndexes.includes(index)) {
                     return { ...word, format: { ...word.format, link: url } };
                 }
                 return word;
@@ -867,15 +900,15 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
             emit(newWords);
             updateDOMContent(newWords);
         },
-        [linkModal.wordId, emit, updateDOMContent],
+        [linkModal.wordIndexes, emit, updateDOMContent],
     );
 
     // Handle deleting a link from a word
     const handleLinkDelete = useCallback(() => {
-        if (!linkModal.wordId) return;
+        if (linkModal.wordIndexes.length === 0) return;
 
-        const newWords = wordsRef.current.map((word) => {
-            if (word.id === linkModal.wordId) {
+        const newWords = wordsRef.current.map((word, index) => {
+            if (linkModal.wordIndexes.includes(index)) {
                 const { link: _, ...restFormat } = word.format;
                 return { ...word, format: restFormat };
             }
@@ -884,7 +917,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
         emit(newWords);
         updateDOMContent(newWords);
-    }, [linkModal.wordId, emit, updateDOMContent]);
+    }, [linkModal.wordIndexes, emit, updateDOMContent]);
 
     // Replaces a date with another one, in the style it was written in. The text is the source, like while typing.
     const handleDatePick = useCallback(
@@ -916,30 +949,53 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     const handleLinkModalClose = useCallback(() => {
         setLinkModal({
             isOpen: false,
-            wordId: null,
+            wordIndexes: [],
             currentLink: undefined,
             wordText: '',
             position: { x: 0, y: 0 },
         });
-    }, []);
+        // Link mode ends with the dialog
+        onClearFormatMode?.();
+    }, [onClearFormatMode]);
 
     // Open link modal for a word
-    const openLinkModal = useCallback((wordId: string, wordSpan: Element) => {
-        const word = wordsRef.current.find((w) => w.id === wordId);
-        if (!word) return;
+    const openLinkModal = useCallback((wordIndexes: number[], wordSpan: Element | Range) => {
+        // The words that were linked together are one link
+        const link = wordsRef.current[wordIndexes[0]]?.format.link;
+        if (link && wordIndexes.length === 1) {
+            let from = wordIndexes[0];
+            let to = from;
+            while (wordsRef.current[from - 1]?.format.link === link) from--;
+            while (wordsRef.current[to + 1]?.format.link === link) to++;
+            wordIndexes = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+        }
+        const linked = wordIndexes.map((index) => wordsRef.current[index]).filter(Boolean);
+        if (linked.length === 0) return;
 
         const rect = wordSpan.getBoundingClientRect();
         setLinkModal({
             isOpen: true,
-            wordId,
-            currentLink: word.format.link,
-            wordText: word.text,
+            wordIndexes,
+            currentLink: linked[0].format.link,
+            wordText: linked.map((w) => w.text).join(' '),
             position: {
                 x: rect.left + rect.width / 2,
                 y: rect.top,
             },
         });
     }, []);
+
+    openLinkForSelectionRef.current = () => {
+        const editor = editorRef.current;
+        const found = getSelectedWords();
+        // The ids are only known for the words the editor reported
+        if (!editor || !found || found.indices.length === 0 || wordsRef.current.length !== found.words.length) return;
+        const ids = found.indices;
+        // Words that were just typed have no span yet, the selection is where the dialog goes
+        const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+        const anchor = editor.querySelector(`span[data-word-id="${wordsRef.current[ids[0]].id}"]`) ?? range;
+        if (anchor) openLinkModal(ids, anchor);
+    };
 
     // Handle click on words when in format mode (for selection-based formatting)
     // Also handles link clicks (Ctrl+click to open, click to edit)
@@ -955,7 +1011,10 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
                     // Check if it's a linked word
                     if (HYPERLINKS_ENABLED && word?.format.link) {
-                        if (e.ctrlKey || e.metaKey) {
+                        // A tap on a touch screen has no Ctrl: it opens the link, once the block is being edited it
+                        // edits it
+                        const tapped = (e.nativeEvent as PointerEvent).pointerType === 'touch' && !focusedBeforeTap.current;
+                        if (e.ctrlKey || e.metaKey || (tapped && !formatMode)) {
                             // Ctrl+click opens the link
                             e.preventDefault();
                             window.open(word.format.link, '_blank', 'noopener,noreferrer');
@@ -963,7 +1022,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                         } else if (!formatMode) {
                             // Regular click on linked word opens edit modal (only when not in format mode)
                             e.preventDefault();
-                            openLinkModal(wordId, wordSpan);
+                            openLinkModal([wordsRef.current.findIndex((w) => w.id === wordId)], wordSpan);
                             return;
                         }
                     }
@@ -998,7 +1057,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                     // Handle link format mode - open modal for adding link
                     if (HYPERLINKS_ENABLED && formatMode === 'link') {
                         e.preventDefault();
-                        openLinkModal(wordId, wordSpan);
+                        openLinkModal([wordsRef.current.findIndex((w) => w.id === wordId)], wordSpan);
                         return;
                     }
                 }

@@ -71,6 +71,37 @@
         --tea-button-icon: 16px;
     }
 
+    // The lock is yellow and open while the notes are readable, closed and dim once they are locked
+    &__lock.tea-button.size-icon-only {
+        &.floating-toolbar__lock--open {
+            color: #ffd60a;
+
+            &:hover:not(:disabled) {
+                background: rgba(255, 214, 10, 0.15);
+                color: #ffd60a;
+            }
+        }
+    }
+
+    // The number of blocks in the workspace, on the corner of its button
+    &__badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 3px;
+        box-sizing: border-box;
+        background: var(--accent);
+        border-radius: 7px;
+        color: #fff;
+        font-size: 9px;
+        font-weight: 600;
+        line-height: 14px;
+        pointer-events: none;
+        text-align: center;
+    }
+
     // The shortcut that completes what is held
     &__btn--hint {
         background: color-mix(in srgb, var(--accent) 18%, transparent) !important;

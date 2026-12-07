@@ -369,20 +369,21 @@ const useNotesStore = (persisted: iPersisted) => {
         const note: iNote = {
             ...createNote(template.title, folderId ?? null),
             blocks: template.blocks.map(cloneBlock),
-            ...(template.locked ? { locked: true } : {}),
         };
         setState((prev: iNotesState) => ({ ...prev, notes: [note, ...prev.notes], activeNoteId: note.id }));
         return note;
     }, [state.notes]);
 
     // A note becomes a template and the other way round. It leaves its folder, the folders of the notes and of the templates
-    // are apart, and a template is not pinned. Like moving a note, this is no edit of its text, so it stays out of the undo
+    // are apart, and a template is neither pinned nor locked. Like moving a note, this is no edit of its text, so it stays out of the undo
     // history.
     const setNoteTemplate = useCallback((noteId: string, isTemplate: boolean) => {
         setState((prev: iNotesState) => ({
             ...prev,
             notes: prev.notes.map((n: iNote) =>
-                n.id === noteId ? { ...n, isTemplate, folderId: null, ...(isTemplate ? { pinned: undefined } : {}) } : n,
+                n.id === noteId
+                    ? { ...n, isTemplate, folderId: null, ...(isTemplate ? { pinned: undefined, ...(n.locked ? { locked: false } : {}) } : {}) }
+                    : n,
             ),
         }));
     }, []);

@@ -73,7 +73,7 @@ const useNoteLock = ({ state, setState }: iUseNoteLockProps) => {
     const setLocked = useCallback(
         (noteId: string, locked: boolean): boolean => {
             const note = stateRef.current.notes.find((n) => n.id === noteId);
-            if (!note || isLocked(note) === locked) return false;
+            if (!note || note.isTemplate || isLocked(note) === locked) return false;
             setState((prev) => ({ ...prev, notes: prev.notes.map((n) => (n.id === noteId ? { ...n, locked } : n)) }));
             return true;
         },

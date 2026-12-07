@@ -106,12 +106,13 @@ export const LinkModal: React.FC<iLinkModalProps> = ({
 
     if (!isOpen) return null;
 
-    // Calculate position - ensure modal stays within viewport
+    // The dialog is about 300px wide, near the top of the screen it goes under the word
+    const below = position.y < 160;
     const modalStyle: React.CSSProperties = {
         position: 'fixed',
-        left: position.x,
-        top: position.y - 10, // Position above the word
-        transform: 'translate(-50%, -100%)',
+        left: Math.min(Math.max(position.x, 160), Math.max(160, window.innerWidth - 160)),
+        top: below ? position.y + 40 : position.y - 10,
+        transform: below ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
         zIndex: 10000,
     };
 

@@ -129,7 +129,10 @@ export const TextBlockComponent = ({
     const mobile = useIsMobile();
     // Holding the block opens the style menu where there is no right-click, holding the width handle resets the width on a touch screen (a mouse double-clicks it)
     // It opens in the middle of the screen, a finger on the text would hide it
+    // Not when text was selected already, holding that opens the menu of the selection
+    const hadSelection = useRef(false);
     const menuPress = useLongPress(() => {
+        if (hadSelection.current) return;
         setMenuPoint('center');
         setShowStyleMenu(true);
     });
@@ -230,7 +233,7 @@ export const TextBlockComponent = ({
 
     // Detect when mouse is near right edge of block
     const handleMouseMoveOnBlock = (e: React.MouseEvent) => {
-        if (!blockRef.current || inWorkspace) {
+        if (!blockRef.current || inWorkspace || mobile) {
             setIsNearEdge(false);
             return;
         }
@@ -280,7 +283,8 @@ export const TextBlockComponent = ({
     const getBlockStyles = (): React.CSSProperties => {
         const styles: React.CSSProperties = {};
 
-        if (blockStyle.widthPercent) {
+        // A phone shows every block at the full width
+        if (blockStyle.widthPercent && !mobile) {
             styles.width = `${blockStyle.widthPercent}%`;
         }
 
@@ -475,6 +479,7 @@ export const TextBlockComponent = ({
                 onPointerDown={(e) => {
                     const target = e.target as HTMLElement;
                     if (!inWorkspace && !styleMenuRef.current?.contains(target) && !target.closest('.text-block__controls, .text-block__resize-handle')) {
+                        hadSelection.current = !window.getSelection()?.isCollapsed;
                         menuPress.handlers.onPointerDown(e);
                     }
                 }}

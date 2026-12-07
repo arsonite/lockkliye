@@ -238,8 +238,8 @@ const FORMAT_COLORS = [
     '#adb5bd', // gray
 ];
 
-// Hyperlinks are switched off for now: no toolbar button, no shortcut, no click handling. Stored links are kept.
-const HYPERLINKS_ENABLED = false;
+// Hyperlinks: toolbar button, Ctrl+K and the click handling. Off, stored links are kept but not shown.
+const HYPERLINKS_ENABLED = true;
 
 // Space between the dashes of a block border that has no gap of its own
 const DEFAULT_BORDER_GAP = 4;

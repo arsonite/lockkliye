@@ -33,7 +33,8 @@ const toBase64 = (bytes: Uint8Array): string => {
 
 const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
-const isLocked = (note: Pick<iNote, 'locked'>): boolean => !!note.locked;
+// Templates have no lock: a lock they still carry from when they were notes does nothing
+const isLocked = (note: Pick<iNote, 'locked' | 'isTemplate'>): boolean => !!note.locked && !note.isTemplate;
 
 const hashOf = async (password: string, salt: string): Promise<string> => {
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
