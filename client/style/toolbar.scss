@@ -83,6 +83,11 @@
         }
     }
 
+    // The bookmark is filled while the note is an anchor
+    &--misc .tea-button.active .bookmark-icon {
+        fill: currentColor;
+    }
+
     // The number of blocks in the workspace, on the corner of its button
     &__badge {
         position: absolute;

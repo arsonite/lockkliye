@@ -152,7 +152,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         }
     };
 
-    // Locks a note or takes its lock off, taking the password first when there is none or the notes are closed
+    // Locks a note, asking for a password only when there is none yet, or takes its lock off, which needs the notes open
     const handleToggleLock = (noteId: string) => {
         const note = store.notes.find((n) => n.id === noteId);
         if (!note) return;
@@ -165,9 +165,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             }
             return;
         }
-        if (!store.hasPassword || !store.unlocked) {
+        // Putting a lock on needs no password once there is one, only the first lock asks for it
+        if (!store.hasPassword) {
             setNoteToLock(noteId);
-            setPasswordMode(store.hasPassword ? 'unlock' : 'create');
+            setPasswordMode('create');
             return;
         }
         store.lockNote(noteId);
@@ -485,6 +486,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         blockPresets={store.blockPresets}
                         locksOpen={store.unlocked}
                         onLockAll={store.lockAll}
+                        onLockNote={() => handleToggleLock(store.activeNote!.id)}
                         onCreateFromTemplate={() => handleCreateFromTemplate(store.activeNote!.id)}
                         workspaceOpen={workspaceOpen}
                         onWorkspaceToggle={() => setWorkspaceOpen(!workspaceOpen)}

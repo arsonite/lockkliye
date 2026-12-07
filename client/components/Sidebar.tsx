@@ -603,7 +603,7 @@ export const Sidebar = ({
                                 {locksOpen ? <UnlockIcon /> : <LockIcon />}
                             </span>
                         )}
-                        {note.isAnchor && (
+                        {note.isAnchor && !note.isTemplate && (
                             <span className='sidebar-row__anchor' title='Anchor note'>
                                 <BookmarkIcon size={12} />
                             </span>

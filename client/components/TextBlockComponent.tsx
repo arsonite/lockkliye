@@ -16,7 +16,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 
 // TeaType icons
-import { AddAboveIcon, AddBelowIcon, ContrastIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
+import { AddAboveIcon, AddBelowIcon, ContrastIcon, MenuIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
 import { DEFAULT_BORDER_GAP } from '@/types';
 import type {
     iChecklistData,
@@ -70,6 +70,7 @@ interface iTextBlockComponentProps {
     onClearFormatMode?: () => void;
     onSaveAsPreset?: (style: iBlockStyle) => void;
     handle?: React.ReactNode; // The drag handle, kept under the buttons of the block
+    onActivate?: () => void; // The button of a phone that brings up the buttons of the block was tapped
     inWorkspace?: boolean; // Only deleting and dragging: no style menu, no width, no buttons to add blocks
 }
 
@@ -95,6 +96,7 @@ export const TextBlockComponent = ({
     onClearFormatMode,
     onSaveAsPreset,
     handle,
+    onActivate,
     inWorkspace = false,
     confirmDeletions = true,
     showStyleButton = false,
@@ -103,7 +105,7 @@ export const TextBlockComponent = ({
     showStyleButton?: boolean;
 }) => {
     const [showStyleMenu, setShowStyleMenu] = useState(false);
-    // Where a right-click or a long press opened the menu, null when the button did
+    // Where a right-click opened the menu, null when the button did (the middle of the screen on a phone)
     const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | 'center' | null>(null);
     const [isResizing, setIsResizing] = useState(false);
     const [isNearEdge, setIsNearEdge] = useState(false);
@@ -127,15 +129,7 @@ export const TextBlockComponent = ({
     const styleMenuRef = useRef<HTMLDivElement>(null);
     const blockRef = useRef<HTMLDivElement>(null);
     const mobile = useIsMobile();
-    // Holding the block opens the style menu where there is no right-click, holding the width handle resets the width on a touch screen (a mouse double-clicks it)
-    // It opens in the middle of the screen, a finger on the text would hide it
-    // Not when text was selected already, holding that opens the menu of the selection
-    const hadSelection = useRef(false);
-    const menuPress = useLongPress(() => {
-        if (hadSelection.current) return;
-        setMenuPoint('center');
-        setShowStyleMenu(true);
-    });
+    // Holding the width handle resets the width on a touch screen (a mouse double-clicks it)
     const resetWidth = () => {
         setIsResizing(false);
         onStyleChange(block.id, { widthPercent: undefined });
@@ -470,18 +464,11 @@ export const TextBlockComponent = ({
                 onMouseMove={handleMouseMoveOnBlock}
                 onMouseLeave={handleMouseLeave}
                 onContextMenu={(e) => {
-                    if (inWorkspace || styleMenuRef.current?.contains(e.target as Node)) return;
+                    // A phone has the button of the block for it, its own menu for selected text must stay
+                    if (mobile || inWorkspace || styleMenuRef.current?.contains(e.target as Node)) return;
                     e.preventDefault();
                     setMenuPoint({ x: e.clientX, y: e.clientY });
                     setShowStyleMenu(true);
-                }}
-                {...menuPress.handlers}
-                onPointerDown={(e) => {
-                    const target = e.target as HTMLElement;
-                    if (!inWorkspace && !styleMenuRef.current?.contains(target) && !target.closest('.text-block__controls, .text-block__resize-handle')) {
-                        hadSelection.current = !window.getSelection()?.isCollapsed;
-                        menuPress.handlers.onPointerDown(e);
-                    }
                 }}
             >
                 {/* Block title (legend-style) with color based on background */}
@@ -534,12 +521,13 @@ export const TextBlockComponent = ({
                 )}
 
                 <div className='text-block__controls'>
-                    {showStyleButton && !inWorkspace && (
+                    {(showStyleButton || mobile) && !inWorkspace && (
                         <TeaButton
                             size='small'
                             disableRipple
                             onClick={() => {
-                                setMenuPoint(null);
+                                // On a phone in the middle of the screen, the keyboard would hide it
+                                setMenuPoint(mobile ? 'center' : null);
                                 setShowStyleMenu(!showStyleMenu);
                             }}
                             title='Block style'
@@ -572,6 +560,22 @@ export const TextBlockComponent = ({
                     </TeaButton>
                     {(mobile || inWorkspace) && handle}
                 </div>
+
+                {/* A phone has no hover: this brings up the buttons of the block without touching its text */}
+                {mobile && (
+                    <TeaButton
+                        className='text-block__menu-trigger'
+                        size='small'
+                        disableRipple
+                        onClick={() => {
+                            (document.activeElement as HTMLElement | null)?.blur();
+                            onActivate?.();
+                        }}
+                        title='Show the buttons of this block'
+                    >
+                        <MenuIcon />
+                    </TeaButton>
+                )}
 
                 {/* On a phone the handle is the last button of the column, on a desktop it sits in the middle of the block */}
                 {!mobile && !inWorkspace && <div className='text-block__handle'>{handle}</div>}

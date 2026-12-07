@@ -21,7 +21,6 @@ import { Flipper, Flipped } from 'react-flip-toolkit';
 
 // TeaType components
 import {
-    BookmarkIcon,
     ChecklistIcon,
     CodeIcon,
     DragHandleIcon,
@@ -89,6 +88,7 @@ interface iNoteEditorProps {
 
     onTitleChange: (title: string) => void;
     onLockAll: () => void;
+    onLockNote: () => void; // Puts the password lock on this note
     onCreateFromTemplate: () => void;
     onWorkspaceToggle: () => void;
     onBlockToWorkspace: (blockId: string, index?: number) => void;
@@ -153,6 +153,7 @@ export const NoteEditor = ({
     listOptions,
     onTitleChange,
     onLockAll,
+    onLockNote,
     onCreateFromTemplate,
     onWorkspaceToggle,
     onBlockToWorkspace,
@@ -233,6 +234,19 @@ export const NoteEditor = ({
     // The block that was touched last keeps its buttons on a touch screen, which has no hover to show them
     const [touchedBlockId, setTouchedBlockId] = useState<string | null>(null);
     const pointerType = useRef('mouse');
+
+    // On a phone the buttons of a block go away with the block: a tap anywhere else in the note or the workspace takes
+    // them off, the next block that is tapped brings its own
+    useEffect(() => {
+        if (!mobile || !touchedBlockId) return;
+        const release = (e: PointerEvent) => {
+            const target = e.target as HTMLElement;
+            if (target.closest('.note-editor__block-wrapper--touched, .text-block__style-menu')) return;
+            if (target.closest('.note-editor__body, .workspace')) setTouchedBlockId(null);
+        };
+        document.addEventListener('pointerdown', release);
+        return () => document.removeEventListener('pointerdown', release);
+    }, [mobile, touchedBlockId]);
     // Where a block of the note would land in the workspace while it is dragged over it
     const [workspaceDropIndex, setWorkspaceDropIndex] = useState<number | null>(null);
     // Where a block of the workspace would land in the note while it is dragged over it
@@ -585,6 +599,7 @@ export const NoteEditor = ({
                     onClearFormatMode={onClearFormatMode}
                     inWorkspace
                     handle={handle}
+                    onActivate={() => setTouchedBlockId(block.id)}
                 />
             </div>
         </div>
@@ -611,17 +626,18 @@ export const NoteEditor = ({
                     selectedColor={selectedColor}
                     palette={palette}
                     selectedSize={selectedSize}
+                    anchorNotes={anchorNotes}
+                    selectedAnchorId={selectedAnchorId}
+                    onAnchorChange={onAnchorChange}
                     onFormatModeChange={onFormatModeChange}
                     onColorChange={onColorChange}
                     onSizeChange={onSizeChange}
                 />
                 <MiscToolbar
-                    formatMode={formatMode}
-                    anchorNotes={anchorNotes}
-                    selectedAnchorId={selectedAnchorId}
-                    onAnchorChange={onAnchorChange}
-                    onFormatModeChange={onFormatModeChange}
                     locked={isLocked(note)}
+                    onLockNote={note.isTemplate ? undefined : onLockNote}
+                    isAnchor={note.isAnchor}
+                    onToggleAnchor={note.isTemplate ? undefined : handleAnchorToggle}
                     unlocked={locksOpen}
                     onLockAll={onLockAll}
                     workspaceOpen={workspaceOpen}
@@ -653,22 +669,6 @@ export const NoteEditor = ({
                         </div>
                     )}
                     <div className='note-editor__title-row'>
-                        {!note.isTemplate && (
-                            <TeaButton
-                                variant='borderless'
-                                size='small'
-                                active={note.isAnchor}
-                                className='note-editor__anchor-btn'
-                                onClick={handleAnchorToggle}
-                                title={
-                                    note.isAnchor
-                                        ? 'This note is an anchor. Click to stop it being one.'
-                                        : 'Make this note an anchor, so words in other notes can open it'
-                                }
-                            >
-                                <BookmarkIcon />
-                            </TeaButton>
-                        )}
                         {isEditingTitle ? (
                             <input
                                 className='note-editor__title-input'
@@ -776,6 +776,7 @@ export const NoteEditor = ({
                                                     onAutoFocused={onFocusHandled}
                                                     onClearFormatMode={onClearFormatMode}
                                                     onSaveAsPreset={onAddBlockPreset}
+                                                    onActivate={() => setTouchedBlockId(block.id)}
                                                     handle={
                                                         <div
                                                             className='note-editor__drag-handle'

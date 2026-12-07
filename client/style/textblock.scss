@@ -30,7 +30,7 @@
         outline-offset 0s;
     min-height: 48px;
 
-    // A phone shows every block at the full width, the text scrolls inside it
+    // A phone shows every block at the full width, the text wraps inside it
     @media (max-width: 768px) {
         width: 100%;
         min-width: 0;
@@ -43,7 +43,7 @@
         margin-top: 20px;
         min-width: min-content;
 
-        // The long text scrolls inside the block, it does not widen it
+        // The text wraps inside the block, the title does not widen it
         @media (max-width: 768px) {
             min-width: 0;
         }
@@ -107,6 +107,16 @@
         // Hidden controls of a block stay out of the way of the ones of the block above, which reach down over it
         pointer-events: none;
         transition: opacity var(--transition);
+        transform: translateY(-50%);
+        z-index: 10;
+    }
+
+    // A phone, where there is no hover: in the place of the buttons while they are away, one tap brings them up
+    &__menu-trigger {
+        position: absolute;
+        top: 50%;
+        left: calc(-1 * var(--gutter, 72px) + 6px);
+        opacity: 0.55;
         transform: translateY(-50%);
         z-index: 10;
     }
@@ -266,18 +276,6 @@
     white-space: pre-wrap;
     word-wrap: break-word;
     tab-size: 4;
-
-    // A phone keeps a line in one piece: a line wider than the screen scrolls sideways inside its block
-    @media (max-width: 768px) {
-        white-space: pre;
-        word-wrap: normal;
-        overflow-x: auto;
-        scrollbar-width: none;
-
-        &::-webkit-scrollbar {
-            display: none;
-        }
-    }
 
     // An empty editor keeps the width of its placeholder, or the block shrinks to nothing when it is clicked
     &:empty,

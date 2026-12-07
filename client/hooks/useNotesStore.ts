@@ -153,7 +153,7 @@ const stripAnchors = (notes: iNote[], strip: (anchorId: string) => boolean): iNo
 const withValidReferences = (notes: iNote[], folders: iFolder[]): { notes: iNote[]; folders: iFolder[] } => {
     const repaired = repairFolders(folders);
     const ids = new Set(repaired.map((folder) => folder.id));
-    const anchorIds = new Set(notes.filter((note) => note.isAnchor).map((note) => note.id));
+    const anchorIds = new Set(notes.filter((note) => note.isAnchor && !note.isTemplate).map((note) => note.id));
     return {
         folders: repaired,
         notes: stripAnchors(
@@ -375,17 +375,30 @@ const useNotesStore = (persisted: iPersisted) => {
     }, [state.notes]);
 
     // A note becomes a template and the other way round. It leaves its folder, the folders of the notes and of the templates
-    // are apart, and a template is neither pinned nor locked. Like moving a note, this is no edit of its text, so it stays out of the undo
+    // are apart, and a template is neither pinned, locked nor an anchor. Like moving a note, this is no edit of its text, so it stays out of the undo
     // history.
     const setNoteTemplate = useCallback((noteId: string, isTemplate: boolean) => {
-        setState((prev: iNotesState) => ({
-            ...prev,
-            notes: prev.notes.map((n: iNote) =>
-                n.id === noteId
-                    ? { ...n, isTemplate, folderId: null, ...(isTemplate ? { pinned: undefined, ...(n.locked ? { locked: false } : {}) } : {}) }
-                    : n,
-            ),
-        }));
+        setState((prev: iNotesState) => {
+            // A template is no anchor either, the words that pointed to the note lose it
+            const wasAnchor = isTemplate && prev.notes.some((n: iNote) => n.id === noteId && n.isAnchor);
+            const notes = wasAnchor ? stripAnchors(prev.notes, (anchorId) => anchorId === noteId) : prev.notes;
+            return {
+                ...prev,
+                notes: notes.map((n: iNote) =>
+                    n.id === noteId
+                        ? {
+                              ...n,
+                              isTemplate,
+                              folderId: null,
+                              ...(isTemplate
+                                  ? { pinned: undefined, ...(n.locked ? { locked: false } : {}), ...(n.isAnchor ? { isAnchor: false } : {}) }
+                                  : {}),
+                          }
+                        : n,
+                ),
+                selectedAnchorId: wasAnchor && prev.selectedAnchorId === noteId ? null : prev.selectedAnchorId,
+            };
+        });
     }, []);
 
     const updateNote = useCallback((noteId: string, updates: Partial<iNote>) => {

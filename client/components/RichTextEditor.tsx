@@ -22,7 +22,6 @@ import { applyFormatMode } from '@/components/WordComponent';
 import LinkModal from '@/components/LinkModal';
 import { findDate, formatDate, type iFoundDate } from '@/tools/dates';
 import { DEFAULT_LIST_OPTIONS, convertPastedLists, decoratorOf, isIndent as isIndentWord, nextLineStart, shiftedItem } from '@/tools/lists';
-import useLongPress from '@/hooks/useLongPress';
 import { shortcutOf } from '@/tools/shortcuts';
 import { findTime, formatTime, type iFoundTime } from '@/tools/times';
 
@@ -855,23 +854,12 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         [onSelectionMenu, parseHTMLToWords],
     );
 
+    // A finger selects text with the menu of the system (copy, paste), it gets no menu of the app: the context menu that
+    // Safari may report after a touch is left alone
+    const lastPointer = useRef('mouse');
     const handleContextMenu = (event: React.MouseEvent) => {
-        if (!openSelectionMenu(event.clientX, event.clientY)) return;
+        if (lastPointer.current === 'touch' || !openSelectionMenu(event.clientX, event.clientY)) return;
         event.preventDefault();
-        event.stopPropagation();
-    };
-
-    // A finger has no right-click: holding the selected text opens the same menu, without the block menu below it
-    const selectionPress = useLongPress(({ x, y }) => {
-        openSelectionMenu(x, y);
-    });
-    const handleSelectionPress = (event: React.PointerEvent) => {
-        if (event.pointerType === 'mouse') return;
-        const selection = window.getSelection();
-        const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-        const editor = editorRef.current;
-        if (!onSelectionMenu || !editor || !range || selection?.isCollapsed || !editor.contains(range.commonAncestorContainer)) return;
-        selectionPress.handlers.onPointerDown(event);
         event.stopPropagation();
     };
 
@@ -1211,16 +1199,12 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 onContextMenu={handleContextMenu}
-                onPointerMove={selectionPress.handlers.onPointerMove}
-                onPointerUp={selectionPress.handlers.onPointerUp}
-                onPointerCancel={selectionPress.handlers.onPointerCancel}
-                onClickCapture={selectionPress.handlers.onClickCapture}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
                 onClick={handleClick}
                 onPointerDown={(event) => {
                     focusedBeforeTap.current = document.activeElement === editorRef.current;
-                    handleSelectionPress(event);
+                    lastPointer.current = event.pointerType;
                 }}
                 onMouseDown={handleMouseDown}
                 onMouseUp={handleMouseUp}

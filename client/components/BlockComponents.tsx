@@ -156,8 +156,25 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
 export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iTableData>) => {
     const { rows } = data;
     const columns = rows[0]?.length ?? 1;
-    const cells = useRef(new Map<string, HTMLInputElement>());
+    const cells = useRef(new Map<string, HTMLTextAreaElement>());
+    const tableRef = useRef<HTMLTableElement>(null);
     const focusNext = useRef<string | null>(null);
+
+    // A cell grows with its text
+    const fit = () =>
+        cells.current.forEach((cell) => {
+            cell.style.height = 'auto';
+            cell.style.height = `${cell.scrollHeight}px`;
+        });
+    useLayoutEffect(fit);
+    useEffect(() => {
+        const table = tableRef.current;
+        if (!table) return;
+        // The width of the cells decides where a line breaks
+        const observer = new ResizeObserver(fit);
+        observer.observe(table);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         if (focusNext.current) {
@@ -178,13 +195,14 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
 
     return (
         <div className='table-block'>
-            <table>
+            <table ref={tableRef}>
                 <tbody>
                     {rows.map((row, r) => (
                         <tr key={r}>
                             {row.map((cell, c) => (
                                 <td key={c}>
-                                    <input
+                                    <textarea
+                                        rows={1}
                                         ref={(element) => {
                                             if (element) cells.current.set(`${r}:${c}`, element);
                                             else cells.current.delete(`${r}:${c}`);

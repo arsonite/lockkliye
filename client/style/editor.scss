@@ -40,6 +40,12 @@
         padding: calc(14px + env(safe-area-inset-top)) 24px 14px;
         pointer-events: none;
 
+        // The two bars do not fit side by side on a phone, the second one goes below the first
+        @media (max-width: 768px) {
+            flex-wrap: wrap;
+            row-gap: 6px;
+        }
+
         .floating-toolbar {
             pointer-events: auto;
             transition: opacity 250ms;
@@ -102,6 +108,10 @@
         transition: max-width 50ms ease-out;
         padding-top: calc(80px + env(safe-area-inset-top));
         padding-bottom: calc(70px + env(safe-area-inset-bottom));
+
+        @media (max-width: 768px) {
+            padding-top: calc(126px + env(safe-area-inset-top));
+        }
 
         &::-webkit-scrollbar {
             width: 8px;
@@ -219,15 +229,6 @@
         }
     }
 
-    // The bookmark is filled while the note is an anchor
-    &__anchor-btn {
-        flex-shrink: 0;
-
-        &.active .bookmark-icon {
-            fill: currentColor;
-        }
-    }
-
     &__title {
         font-size: 32px;
         font-weight: 700;
@@ -315,6 +316,17 @@
             opacity: 1;
             pointer-events: auto;
         }
+
+        // The buttons are there, so their trigger is not needed
+        &--touched .text-block__menu-trigger {
+            display: none;
+        }
+
+        @media (hover: hover) {
+            &:hover .text-block__menu-trigger {
+                display: none;
+            }
+        }
     }
 
     // The block under the mouse, the gutter with the buttons counts as part of it
@@ -360,6 +372,7 @@
 
         // Hide controls and resize handles in the ghost
         .text-block__controls,
+        .text-block__menu-trigger,
         .text-block__handle,
         .text-block__resize-handle {
             display: none !important;
