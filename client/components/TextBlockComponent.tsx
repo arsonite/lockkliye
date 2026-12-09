@@ -17,10 +17,18 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 
 // TeaType icons
 import { AddAboveIcon, AddBelowIcon, ContrastIcon, MenuIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
-import { DEFAULT_BORDER_GAP } from '@/types';
+import {
+    DEFAULT_BORDER_GAP,
+    MAX_SEPARATOR_WIDTH,
+    MIN_SEPARATOR_WIDTH,
+    SEPARATOR_SIZES,
+    SEPARATOR_STYLES,
+    SEPARATOR_WIDTHS,
+} from '@/types';
 import type {
     iChecklistData,
     iListOptions,
+    iSeparatorData,
     iTableData,
     iTextBlock,
     tBlockData,
@@ -33,7 +41,7 @@ import type {
     iPalette,
 } from '@/types';
 import { enabledOf } from '@/tools/palette';
-import { ChecklistBlock, TableBlock } from './BlockComponents';
+import { ChecklistBlock, SeparatorBlock, SeparatorLine, TableBlock } from './BlockComponents';
 import { BULLETS, DEFAULT_LIST_OPTIONS, NUMBERINGS, bulletLabel, convertListMarkers, currentListStyle, numberingLabel } from '@/tools/lists';
 import useIsMobile from '@teatype/hooks/useIsMobile';
 import useLongPress from '@/hooks/useLongPress';
@@ -282,6 +290,9 @@ export const TextBlockComponent = ({
             styles.width = `${blockStyle.widthPercent}%`;
         }
 
+        // A separator spans the note, unless it was given a width
+        if (block.kind === 'separator' && !blockStyle.widthPercent) styles.width = '100%';
+
         if (blockStyle.textAlign) {
             styles.textAlign = blockStyle.textAlign;
         }
@@ -453,6 +464,9 @@ export const TextBlockComponent = ({
         return `rgba(${r},${g},${b},${alpha})`;
     };
 
+    const isSeparator = block.kind === 'separator';
+    const separator = block.data as iSeparatorData;
+
     return (
         <>
             <div
@@ -521,7 +535,7 @@ export const TextBlockComponent = ({
                 )}
 
                 <div className='text-block__controls'>
-                    {(showStyleButton || mobile) && !inWorkspace && (
+                    {(showStyleButton || mobile || isSeparator) && !inWorkspace && (
                         <TeaButton
                             size='small'
                             disableRipple
@@ -580,7 +594,94 @@ export const TextBlockComponent = ({
                 {/* On a phone the handle is the last button of the column, on a desktop it sits in the middle of the block */}
                 {!mobile && !inWorkspace && <div className='text-block__handle'>{handle}</div>}
 
-                {showStyleMenu && (
+                {showStyleMenu && isSeparator && (
+                    <div className='text-block__style-menu' ref={styleMenuRef}>
+                        <div className='style-menu__section'>
+                            <span className='style-menu__label'>Style</span>
+                            <div className='style-menu__separators'>
+                                {SEPARATOR_STYLES.map(([style, label]) => (
+                                    <TeaButton
+                                        key={style}
+                                        size='xs'
+                                        disableRipple
+                                        title={label}
+                                        active={separator.style === style}
+                                        onClick={() => onDataChange?.(block.id, { ...separator, style })}
+                                    >
+                                        <span className='separator__preview'>
+                                            <SeparatorLine data={{ style, width: separator.width, color: separator.color }} />
+                                        </span>
+                                    </TeaButton>
+                                ))}
+                            </div>
+                        </div>
+                        <div className='style-menu__section'>
+                            <span className='style-menu__label'>Text</span>
+                            <input
+                                type='text'
+                                className='style-menu__title-input'
+                                placeholder='Text in the middle (optional)'
+                                value={separator.text ?? ''}
+                                onChange={(e) => onDataChange?.(block.id, { ...separator, text: e.target.value })}
+                            />
+                        </div>
+                        <div className='style-menu__section'>
+                            <span className='style-menu__label'>Color</span>
+                            <div className='style-menu__colors'>
+                                {enabledOf('text', palette).map(({ value, label }) => (
+                                    <TeaButton
+                                        key={value}
+                                        size='xs'
+                                        iconOnly
+                                        disableRipple
+                                        active={(separator.color ?? 'inherit') === value}
+                                        className='style-menu__color'
+                                        title={label}
+                                        style={{ background: value === 'inherit' ? 'var(--text-tertiary)' : value }}
+                                        onClick={() => onDataChange?.(block.id, { ...separator, color: value })}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                        <div className='style-menu__section'>
+                            <span className='style-menu__label'>Thickness</span>
+                            <div className='style-menu__slider-row'>
+                                <input
+                                    type='range'
+                                    className='style-menu__slider'
+                                    min={MIN_SEPARATOR_WIDTH}
+                                    max={MAX_SEPARATOR_WIDTH}
+                                    step='0.5'
+                                    value={separator.width ?? SEPARATOR_WIDTHS[separator.style]}
+                                    onChange={(e) =>
+                                        onDataChange?.(block.id, { ...separator, width: parseFloat(e.target.value) })
+                                    }
+                                />
+                                <span className='style-menu__slider-value'>
+                                    {separator.width ?? SEPARATOR_WIDTHS[separator.style]}px
+                                </span>
+                            </div>
+                        </div>
+                        <div className='style-menu__section'>
+                            <span className='style-menu__label'>Text size</span>
+                            <div className='style-menu__options'>
+                                {SEPARATOR_SIZES.map(([size, label]) => (
+                                    <TeaButton
+                                        key={size}
+                                        size='xs'
+                                        disableRipple
+                                        active={(separator.size ?? 'normal') === size}
+                                        onClick={() => onDataChange?.(block.id, { ...separator, size })}
+                                    >
+                                        {label}
+                                    </TeaButton>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {showStyleMenu && !isSeparator && (
                     <div className='text-block__style-menu' ref={styleMenuRef}>
                         <div className='style-menu__section'>
                             <span className='style-menu__label'>Title</span>
@@ -865,6 +966,13 @@ export const TextBlockComponent = ({
                         autoFocus={autoFocus}
                         onAutoFocused={onAutoFocused}
                         onChange={(data) => onDataChange?.(block.id, data)}
+                    />
+                )}
+                {block.kind === 'separator' && (
+                    <SeparatorBlock
+                        data={block.data as iSeparatorData}
+                        autoFocus={autoFocus}
+                        onAutoFocused={onAutoFocused}
                     />
                 )}
                 {(!block.kind || block.kind === 'text' || block.kind === 'code') && (

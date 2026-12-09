@@ -28,4 +28,5 @@ class Note(HSDBModel):
     rev         = HSDBAttribute(int,  required=True, description='Save timestamp (ms), changes whenever the row is written by a client')
     sort_order  = HSDBAttribute(int,  description='Position of the note in a manually sorted folder')
     title       = HSDBAttribute(str,  required=True)
+    trashed_ms  = HSDBAttribute(int,  description='When the note went to the trash (ms), 0 once restored. Trashed notes are deleted after 30 days')
     updated_ms  = HSDBAttribute(int,  required=True)

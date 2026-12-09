@@ -274,6 +274,19 @@
     text-transform: uppercase;
 }
 
+// The line above the notes in the trash
+.sidebar-trash-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 12px;
+
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
 // The choices of the sort dialog
 .sort-options {
     display: flex;

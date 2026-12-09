@@ -87,7 +87,7 @@ interface iBlockStyle {
 }
 
 // What a block holds: text (words), or one of the components with data of their own
-type tBlockKind = 'text' | 'checklist' | 'table' | 'code';
+type tBlockKind = 'text' | 'checklist' | 'table' | 'code' | 'separator';
 
 interface iChecklistItem {
     id: string;
@@ -103,7 +103,53 @@ interface iTableData {
     rows: string[][];
 }
 
-type tBlockData = iChecklistData | iTableData;
+// How the line of a separator looks
+type tSeparatorStyle = 'solid' | 'dashed' | 'dotted' | 'double' | 'fade' | 'dots' | 'stars' | 'wave';
+
+const SEPARATOR_STYLES: [tSeparatorStyle, string][] = [
+    ['solid', 'Line'],
+    ['dashed', 'Dashed'],
+    ['dotted', 'Dotted'],
+    ['double', 'Double'],
+    ['fade', 'Fade'],
+    ['wave', 'Wave'],
+    ['dots', 'Dots'],
+    ['stars', 'Stars'],
+];
+
+// The thickness of the line in px (the size of the signs of dots and stars follows it), and what it is without a choice
+const MIN_SEPARATOR_WIDTH = 1;
+const MAX_SEPARATOR_WIDTH = 8;
+const SEPARATOR_WIDTHS: Record<tSeparatorStyle, number> = {
+    solid: 1,
+    dashed: 2,
+    dotted: 3,
+    double: 1,
+    fade: 2,
+    wave: 1.5,
+    dots: 3,
+    stars: 3,
+};
+
+// The sizes of the text, the same ones as for the words
+const SEPARATOR_SIZES: [NonNullable<iWordFormat['fontSize']>, string, string][] = [
+    ['huge', 'Title', '1.5em'],
+    ['larger', 'Heading', '1.25em'],
+    ['large', 'Subheading', '1.1em'],
+    ['normal', 'Body', '1em'],
+    ['smaller', 'Small', '0.85em'],
+    ['tiny', 'Caption', '0.75em'],
+];
+
+interface iSeparatorData {
+    style: tSeparatorStyle;
+    text?: string; // In the middle of the line
+    color?: string; // Of the line and the text, a color of the palette. None: the usual gray
+    size?: NonNullable<iWordFormat['fontSize']>; // Of the text, normal if not set
+    width?: number; // Thickness of the line, the one of the style if not set
+}
+
+type tBlockData = iChecklistData | iTableData | iSeparatorData;
 
 // Text block containing words, or a component (the words of those stay one empty word). A code block is text too:
 // shifted to the right, with a gray line on its left and a monospaced font.
@@ -154,6 +200,7 @@ interface iNote {
     isAnchor?: boolean; // Words of other notes can be anchored to this note
     isTemplate?: boolean; // Listed in the templates, apart from the notes. False: it was one and is a note again (see locked)
     workspace?: iTextBlock[]; // Blocks set aside in the workspace beside the note: comments, drafts, unfinished text
+    trashedAt?: number; // When it went to the trash. 0: it was restored (the server only changes what it is sent)
     locked?: boolean; // Needs the password to be read. False: the lock was taken off (the server only changes what it is sent)
 }
 
@@ -215,6 +262,7 @@ interface iNotesState {
     confirmDeletions: boolean; // Show confirmation dialogs for deletions
     showBlockBorders: boolean; // Outline the block under the mouse
     showStyleButton: boolean; // Show the block style button next to a block, the style menu always opens with a right-click
+    blockGap?: number; // Space between two blocks in px, DEFAULT_BLOCK_GAP when not set
     hideSidebar?: boolean; // On a phone the sidebar only comes in by a swipe from the left edge
     use24HourTime: boolean; // Times are shown as 14:30 instead of 2:30 PM
     accentColor: string; // Hex color of the accents, orange by default
@@ -243,6 +291,11 @@ const HYPERLINKS_ENABLED = false;
 
 // Space between the dashes of a block border that has no gap of its own
 const DEFAULT_BORDER_GAP = 4;
+
+// Space between two blocks in px, and what the setting can make of it
+const DEFAULT_BLOCK_GAP = 7;
+const MIN_BLOCK_GAP = 0;
+const MAX_BLOCK_GAP = 40;
 
 /**
  * Creates a new word with a fresh unique id.
@@ -287,6 +340,9 @@ const createBlockOfKind = (kind: tBlockKind, style: iBlockStyle = {}): iTextBloc
     if (kind === 'code') {
         return { ...block, kind };
     }
+    if (kind === 'separator') {
+        return { ...block, kind, data: { style: 'solid' } };
+    }
     return block;
 };
 
@@ -298,6 +354,7 @@ const blockText = (block: iTextBlock): string => {
     if (block.kind === 'table') {
         return (block.data as iTableData).rows.map((row) => row.join(' | ')).join('\n');
     }
+    if (block.kind === 'separator') return '---';
     return block.words.map((word) => word.text).join(' ');
 };
 
@@ -490,9 +547,11 @@ export type {
     iListOptions,
     tNumbering,
     tTextAlign,
+    iSeparatorData,
     iTableData,
     tBlockData,
     tBlockKind,
+    tSeparatorStyle,
     tPin,
     tSortMode,
     iFolder,
@@ -512,6 +571,14 @@ export type {
 export {
     FORMAT_COLORS,
     DEFAULT_BORDER_GAP,
+    DEFAULT_BLOCK_GAP,
+    MAX_BLOCK_GAP,
+    SEPARATOR_STYLES,
+    SEPARATOR_SIZES,
+    SEPARATOR_WIDTHS,
+    MIN_SEPARATOR_WIDTH,
+    MAX_SEPARATOR_WIDTH,
+    MIN_BLOCK_GAP,
     HYPERLINKS_ENABLED,
 
     blockText,

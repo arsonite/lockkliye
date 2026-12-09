@@ -51,16 +51,18 @@ const caretRect = (field: HTMLElement): DOMRect => {
 
 // Safari on iOS does not bring the word that is edited above the keyboard, and the keyboard hides the field of a
 // password. This scrolls what is edited into the part of the screen that is left. It is centred when the keyboard
-// comes up, after that it only moves as far as needed, and only once the tap, the scroll of Safari itself and the
-// switch between two texts have settled, so tapping from one text to another does not jump up and down.
+// comes up, after that it only moves as far as needed. Both happen once, after the tap, the scroll of Safari itself,
+// the sliding in of the keyboard and the switch between two texts have settled, so the view does not jump around on
+// its way to the text.
 // It tells the layout how much the keyboard covers (--keyboard-inset) for what is centred on the screen.
 const useKeyboardFocus = (enabled: boolean): void => {
     useEffect(() => {
         const viewport = window.visualViewport;
         if (!enabled || !viewport) return;
         let settle = 0;
-        let timer = 0;
         let open = false;
+        // The keyboard came up, the text is centred once things have settled
+        let pendingCenter = false;
         let touching = false;
         let lastMove = 0;
 
@@ -88,22 +90,30 @@ const useKeyboardFocus = (enabled: boolean): void => {
             if (Math.abs(delta) > 1) scroller.scrollTop += delta;
         };
 
-        const stop = watchKeyboard((covered) => {
-            document.documentElement.style.setProperty('--keyboard-inset', `${covered}px`);
-            const wasOpen = open;
-            open = covered > 0;
-            if (open && !wasOpen) {
-                clearTimeout(timer);
-                timer = window.setTimeout(() => reveal(true), 60);
-            }
-        });
         const schedule = () => {
             clearTimeout(settle);
             settle = window.setTimeout(() => {
                 if (touching || performance.now() - lastMove < SETTLE) schedule();
-                else reveal(false);
+                else {
+                    const centre = pendingCenter && open;
+                    if (open) pendingCenter = false;
+                    reveal(centre);
+                }
             }, SETTLE);
         };
+        const stop = watchKeyboard((covered) => {
+            document.documentElement.style.setProperty('--keyboard-inset', `${covered}px`);
+            const wasOpen = open;
+            open = covered > 0;
+            if (open && !wasOpen) pendingCenter = true;
+            // Its size changes while it slides in, every change is a move
+            if (open) {
+                lastMove = performance.now();
+                schedule();
+            } else {
+                pendingCenter = false;
+            }
+        });
         const onMove = () => {
             lastMove = performance.now();
         };
@@ -122,7 +132,6 @@ const useKeyboardFocus = (enabled: boolean): void => {
         return () => {
             stop();
             clearTimeout(settle);
-            clearTimeout(timer);
             document.removeEventListener('selectionchange', schedule);
             document.removeEventListener('scroll', onMove, true);
             document.removeEventListener('touchstart', onTouch);

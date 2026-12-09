@@ -20,6 +20,7 @@ import { useState, useRef, useEffect } from 'react';
 import {
     BookmarkIcon,
     ChevronIcon,
+    DuplicateIcon,
     FolderIcon,
     LockIcon,
     NoteIcon,
@@ -30,6 +31,7 @@ import {
     TemplateIcon,
     TransferIcon,
     TrashIcon,
+    UndoIcon,
     UnlockIcon,
     XIcon,
 } from '@teatype/icons';
@@ -38,6 +40,7 @@ import { TeaButton, TeaModal, TeaSidebar } from '@teatype/components';
 // Utility
 import { descendantIds, folderPath } from '@/tools/folderTree';
 import { isLocked } from '@/tools/lock';
+import { TRASH_DAYS, daysLeft } from '@/tools/trash';
 import { DEFAULT_SORT, SORT_MODES, arrangeNotes } from '@/tools/sorting';
 
 // Hooks
@@ -53,6 +56,7 @@ const ROOT_SORT_KEY = 'lockkliye-root-sort';
 
 interface iSidebarProps {
     notes: iNote[];
+    trashedNotes: iNote[]; // Deleted notes, kept for a while
     folders: iFolder[];
     activeNoteId: string | null;
     expanded: boolean;
@@ -71,7 +75,11 @@ interface iSidebarProps {
     onCreateTemplate: (folderId?: string | null) => void;
     onCreateFromTemplate: (templateId: string, folderId?: string | null) => void;
     onSetTemplate: (noteId: string, isTemplate: boolean) => void;
-    onDeleteNote: (noteId: string) => void;
+    onDuplicateNote: (noteId: string) => void;
+    onDeleteNote: (noteId: string) => void; // Moves the note to the trash
+    onRestoreNote: (noteId: string) => void;
+    onDeleteNotePermanently: (noteId: string) => void;
+    onEmptyTrash: () => void;
     onMoveNote: (noteId: string, folderId: string | null) => void;
     onCreateFolder: (name: string, parentId: string | null, isTemplate?: boolean) => void;
     onUpdateFolder: (folderId: string, updates: Partial<iFolder>) => void;
@@ -97,7 +105,7 @@ interface iFolderForm {
 }
 
 // Notes and the templates new notes are made from are listed apart
-type tSpace = 'notes' | 'templates';
+type tSpace = 'notes' | 'templates' | 'trash';
 
 // An entry of the right-click menu
 interface iMenuItem {
@@ -112,6 +120,7 @@ const byName = (a: iFolder, b: iFolder) => a.name.localeCompare(b.name);
 
 export const Sidebar = ({
     notes: allNotes,
+    trashedNotes,
     folders: allFolders,
     activeNoteId,
     expanded,
@@ -130,7 +139,11 @@ export const Sidebar = ({
     onCreateTemplate,
     onCreateFromTemplate,
     onSetTemplate,
+    onDuplicateNote,
     onDeleteNote,
+    onRestoreNote,
+    onDeleteNotePermanently,
+    onEmptyTrash,
     onMoveNote,
     onCreateFolder,
     onUpdateFolder,
@@ -146,11 +159,13 @@ export const Sidebar = ({
     const activeNote = allNotes.find((note) => note.id === activeNoteId);
     const [space, setSpace] = useState<tSpace>(activeNote?.isTemplate ? 'templates' : 'notes');
     // Each space has folders of its own, a note folder never holds a template and the other way round
-    const folders = allFolders.filter((folder) => !!folder.isTemplate === (space === 'templates'));
+    const folders = space === 'trash' ? [] : allFolders.filter((folder) => !!folder.isTemplate === (space === 'templates'));
     const listed = space === 'templates' ? templates : notes;
     // The template a new note is made from is chosen in a dialog, the new note goes in this folder
     const [templateFolder, setTemplateFolder] = useState<{ folderId: string | null } | null>(null);
+    // The trashed note that is deleted for good once confirmed, or all of them
     const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
+    const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
     const [deleteFolderId, setDeleteFolderId] = useState<string | null>(null);
     const [folderForm, setFolderForm] = useState<iFolderForm | null>(null);
     const [moveNoteId, setMoveNoteId] = useState<string | null>(null);
@@ -294,11 +309,12 @@ export const Sidebar = ({
     const longPress = useLongPress(({ x, y }) => {
         const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-note-id], [data-folder-id]');
         const note = allNotes.find((candidate) => candidate.id === row?.dataset.noteId);
+        const trashed = trashedNotes.find((candidate) => candidate.id === row?.dataset.noteId);
         const folder = folders.find((candidate) => candidate.id === row?.dataset.folderId);
         setContextMenu({
             x,
             y,
-            items: note ? noteMenu(note) : folder ? folderMenu(folder) : listMenu(),
+            items: note ? noteMenu(note) : trashed ? trashMenu(trashed) : folder ? folderMenu(folder) : listMenu(),
         });
     });
 
@@ -340,6 +356,12 @@ export const Sidebar = ({
         label: isLocked(note) ? 'Remove lock' : 'Lock note',
         icon: isLocked(note) ? <UnlockIcon /> : <LockIcon />,
         onClick: () => onToggleLock(note.id),
+    });
+
+    const duplicateItem = (note: iNote): iMenuItem => ({
+        label: note.isTemplate ? 'Duplicate template' : 'Duplicate note',
+        icon: <DuplicateIcon />,
+        onClick: () => onDuplicateNote(note.id),
     });
 
     const moveItem = (note: iNote): iMenuItem[] =>
@@ -397,12 +419,14 @@ export const Sidebar = ({
                       icon: <PlusIcon />,
                       onClick: () => onCreateFromTemplate(note.id, null),
                   },
+                  duplicateItem(note),
                   ...moveItem(note),
                   { label: 'Convert to note', icon: <NoteIcon />, onClick: () => onSetTemplate(note.id, false) },
                   { label: 'Delete template', icon: <TrashIcon />, danger: true, onClick: () => handleNoteDelete(note) },
               ]
             : [
                   ...orderItems(note),
+                  duplicateItem(note),
                   ...moveItem(note),
                   ...(note.pinned === 'folder'
                       ? []
@@ -418,7 +442,11 @@ export const Sidebar = ({
 
     // The free space of the list
     const listMenu = (): iMenuItem[] =>
-        space === 'templates'
+        space === 'trash'
+            ? trashedNotes.length > 0
+                ? [{ label: 'Empty trash', icon: <TrashIcon />, danger: true, onClick: () => handleEmptyTrash() }]
+                : []
+            : space === 'templates'
             ? [
                   { label: 'New template', icon: <PlusIcon />, onClick: () => onCreateTemplate(null) },
                   { label: 'New folder', icon: <FolderIcon />, onClick: () => setFolderForm({ id: null, name: '', parentId: null }) },
@@ -450,13 +478,23 @@ export const Sidebar = ({
         }
     };
 
-    const handleNoteDelete = (note: iNote) => {
+    // A deleted note can be restored, only what is deleted from the trash asks first
+    const handleNoteDelete = (note: iNote) => onDeleteNote(note.id);
+
+    const handlePermanentDelete = (note: iNote) => {
         if (confirmDeletions && !isNoteEmpty(note)) {
             setDeleteNoteId(note.id);
         } else {
-            onDeleteNote(note.id);
+            onDeleteNotePermanently(note.id);
         }
     };
+
+    const handleEmptyTrash = () => (confirmDeletions ? setEmptyTrashOpen(true) : onEmptyTrash());
+
+    const trashMenu = (note: iNote): iMenuItem[] => [
+        { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreNote(note.id) },
+        { label: 'Delete permanently', icon: <TrashIcon />, danger: true, onClick: () => handlePermanentDelete(note) },
+    ];
 
     // Drag and drop: a note or folder dropped on a folder goes into it, dropped on the free space it goes to the top level
     const startDrag = (event: React.DragEvent, item: iDragged) => {
@@ -565,6 +603,60 @@ export const Sidebar = ({
         folderNameMatches(folder) ||
         notesIn(folder.id).some(noteMatches) ||
         foldersIn(folder.id).some(folderShown);
+
+    const renderTrashed = (note: iNote) => {
+        const left = daysLeft(note);
+        return (
+            <div
+                data-note-id={note.id}
+                className='tea-sidebar-item sidebar-row'
+                key={note.id}
+                role='button'
+                tabIndex={0}
+                onClick={(event) => openMenu(event, trashMenu(note))}
+                onContextMenu={(event) => openMenu(event, trashMenu(note))}
+            >
+                <div className='tea-sidebar-item__content'>
+                    <div className='tea-sidebar-item__header'>
+                        <span className='tea-sidebar-item__title'>{note.title}</span>
+                        <span className='sidebar-row__actions'>
+                            <TeaButton
+                                variant='borderless'
+                                size='xs'
+                                disableRipple
+                                title='Restore'
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onRestoreNote(note.id);
+                                }}
+                            >
+                                <UndoIcon />
+                            </TeaButton>
+                            <TeaButton
+                                variant='borderless'
+                                theme='danger'
+                                size='xs'
+                                disableRipple
+                                title='Delete permanently'
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    handlePermanentDelete(note);
+                                }}
+                            >
+                                <XIcon width='1em' height='1em' />
+                            </TeaButton>
+                        </span>
+                    </div>
+                    <div className='tea-sidebar-item__meta'>
+                        <span className='tea-sidebar-item__date'>
+                            {`${left} day${left === 1 ? '' : 's'} left`}
+                        </span>
+                        <span className='tea-sidebar-item__subtitle'>{getNotePreview(note)}</span>
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     const renderNote = (note: iNote, depth: number) => (
         <div
@@ -734,7 +826,28 @@ export const Sidebar = ({
             onContextMenu={(event) => !(event.target as HTMLElement).closest('.sidebar-row') && openMenu(event, listMenu())}
         >
             {spaces}
-            {listed.length === 0 && folders.length === 0 ? (
+            {space === 'trash' ? (
+                trashedNotes.length === 0 ? (
+                    <div id='sidebar-empty'>The trash is empty. Deleted notes stay here for {TRASH_DAYS} days.</div>
+                ) : (
+                    <>
+                        <div className='sidebar-trash-bar'>
+                            <span>Kept {TRASH_DAYS} days</span>
+                            <TeaButton
+                                variant='borderless'
+                                theme='danger'
+                                size='xs'
+                                icon={<TrashIcon />}
+                                onClick={handleEmptyTrash}
+                            >
+                                Empty trash
+                            </TeaButton>
+                        </div>
+                        {trashedNotes.filter(noteMatches).map(renderTrashed)}
+                        {needle && !trashedNotes.some(noteMatches) && <div id='sidebar-empty'>Nothing found.</div>}
+                    </>
+                )
+            ) : listed.length === 0 && folders.length === 0 ? (
                 <div id='sidebar-empty'>
                     {space === 'templates'
                         ? 'No templates yet. Click + to create one, or right-click a note and convert it to a template.'
@@ -785,6 +898,17 @@ export const Sidebar = ({
                 title={`Save to the server (${shortcutText('save')})`}
             >
                 {syncLabel}
+            </TeaButton>
+
+            <TeaButton
+                variant='borderless'
+                fullWidth
+                align='start'
+                active={space === 'trash'}
+                icon={<TrashIcon />}
+                onClick={() => setSpace('trash')}
+            >
+                {trashedNotes.length > 0 ? `Trash (${trashedNotes.length})` : 'Trash'}
             </TeaButton>
 
             <TeaButton
@@ -1082,8 +1206,8 @@ export const Sidebar = ({
                 onClose={() => setDeleteFolderId(null)}
             >
                 <p>
-                    Delete the folder "{deleteFolderName}" with everything in it, {deleteCounts.notes} note(s) and{' '}
-                    {deleteCounts.folders} subfolder(s)? This cannot be undone.
+                    Delete the folder "{deleteFolderName}" with its {deleteCounts.folders} subfolder(s)? Its{' '}
+                    {deleteCounts.notes} note(s) go to the trash.
                 </p>
             </TeaModal>
 
@@ -1100,7 +1224,7 @@ export const Sidebar = ({
                             theme='danger'
                             onClick={() => {
                                 if (deleteNoteId) {
-                                    onDeleteNote(deleteNoteId);
+                                    onDeleteNotePermanently(deleteNoteId);
                                     setDeleteNoteId(null);
                                 }
                             }}
@@ -1111,12 +1235,35 @@ export const Sidebar = ({
                 }
                 isOpen={deleteNoteId !== null}
                 size='sm'
-                title={allNotes.find((n) => n.id === deleteNoteId)?.isTemplate ? 'Delete Template' : 'Delete Note'}
+                title='Delete Permanently'
                 onClose={() => setDeleteNoteId(null)}
             >
                 <p>
-                    Are you sure you want to delete "{allNotes.find((n) => n.id === deleteNoteId)?.title || 'this note'}"?
+                    Delete "{trashedNotes.find((n) => n.id === deleteNoteId)?.title || 'this note'}" for good? This cannot be undone.
                 </p>
+            </TeaModal>
+
+            <TeaModal
+                footer={
+                    <>
+                        <TeaButton onClick={() => setEmptyTrashOpen(false)}>Cancel</TeaButton>
+                        <TeaButton
+                            theme='danger'
+                            onClick={() => {
+                                onEmptyTrash();
+                                setEmptyTrashOpen(false);
+                            }}
+                        >
+                            Empty trash
+                        </TeaButton>
+                    </>
+                }
+                isOpen={emptyTrashOpen}
+                size='sm'
+                title='Empty Trash'
+                onClose={() => setEmptyTrashOpen(false)}
+            >
+                <p>Delete the {trashedNotes.length} note(s) in the trash for good? This cannot be undone.</p>
             </TeaModal>
         </>
     );

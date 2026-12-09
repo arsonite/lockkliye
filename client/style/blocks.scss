@@ -62,9 +62,28 @@ $block-edge: 15px;
         }
     }
 
-    &__text {
+    // The copy of the text is in the same grid cell as the field, so the field is as wide and high as the text
+    // that wraps in it: up to the width of the block, which is as wide as the note allows
+    &__field {
+        display: grid;
         flex: 1;
-        min-width: 0;
+        min-width: 4em;
+
+        &::after {
+            content: attr(data-text) ' ';
+            grid-area: 1 / 1;
+            padding: 3px 0;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+            visibility: hidden;
+            white-space: pre-wrap;
+        }
+    }
+
+    &__text {
+        grid-area: 1 / 1;
+        width: 0;
+        min-width: 100%;
         padding: 3px 0;
 
         background: transparent;
@@ -73,6 +92,7 @@ $block-edge: 15px;
         font: inherit;
         line-height: 1.5;
         overflow: hidden;
+        overflow-wrap: anywhere;
         resize: none;
 
         &:focus {
@@ -150,6 +170,114 @@ $block-edge: 15px;
         display: flex;
         gap: 2px;
         padding: 2px;
+    }
+}
+
+// The separator component: a line across the block, or a row of signs, with a text in the middle if it has one.
+// --sep-width is the thickness of the line, --sep-color the color of the line and the text when one was chosen
+.separator {
+    padding: 6px 0;
+
+    &__row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        color: var(--sep-color, var(--text-tertiary));
+        font-size: 14px;
+    }
+
+    &__text {
+        flex: 0 1 auto;
+        max-width: 70%;
+        overflow-wrap: anywhere;
+        color: var(--sep-color, var(--text-secondary));
+        line-height: 1.4;
+        text-align: center;
+    }
+
+    &__rule {
+        flex: 1 1 0;
+        min-width: 12px;
+        box-sizing: border-box;
+
+        &--solid {
+            border-top: var(--sep-width) solid var(--sep-color, var(--border-strong));
+        }
+
+        &--dashed {
+            border-top: var(--sep-width) dashed var(--sep-color, var(--border-strong));
+        }
+
+        &--dotted {
+            border-top: var(--sep-width) dotted var(--sep-color, var(--border-strong));
+        }
+
+        &--double {
+            height: calc(var(--sep-width) * 3);
+            border-top: var(--sep-width) solid var(--sep-color, var(--border-strong));
+            border-bottom: var(--sep-width) solid var(--sep-color, var(--border-strong));
+        }
+
+        // The line fades out towards the side without text
+        &--fade {
+            --fade-color: var(--sep-color, var(--text-tertiary));
+
+            height: var(--sep-width);
+            background: linear-gradient(90deg, transparent, var(--fade-color) 50%, transparent);
+
+            &.separator__rule--start {
+                background: linear-gradient(90deg, transparent, var(--fade-color));
+            }
+
+            &.separator__rule--end {
+                background: linear-gradient(90deg, var(--fade-color), transparent);
+            }
+        }
+
+        // The mask and the height are set by the block
+        &--wave {
+            background: var(--sep-color, var(--text-tertiary));
+            -webkit-mask-repeat: repeat-x;
+            mask-repeat: repeat-x;
+            -webkit-mask-position: center;
+            mask-position: center;
+            -webkit-mask-size: 16px 100%;
+            mask-size: 16px 100%;
+        }
+
+        // The signs are as big as the line is thick. Only the first line is shown and it is justified, so no sign is cut in half
+        &--dots,
+        &--stars {
+            height: 1.5em;
+            overflow: hidden;
+            font-size: calc(var(--sep-width) * 3px + 3px);
+            line-height: 1.5;
+            text-align: justify;
+            word-spacing: 0.4em;
+        }
+    }
+}
+
+// The previews of the separator styles in the block customizer
+.style-menu__separators {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+
+    .tea-button {
+        min-width: 0;
+        width: 100%;
+        padding: 8px 10px;
+    }
+
+    // The signs of a preview are cut off at its width
+    .separator__preview {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        pointer-events: none;
     }
 }
 

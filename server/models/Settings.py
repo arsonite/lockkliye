@@ -17,6 +17,7 @@ from teatype.db.hsdb.core import HSDBAttribute, HSDBModel
 class Settings(HSDBModel):
     accent_color       = HSDBAttribute(str,  description='Hex color of the accents, orange when empty')
     anchor_style       = HSDBAttribute(str,  description='JSON of the look of an anchored word: line (dashed, solid) and bold')
+    block_gap          = HSDBAttribute(int,  description='Space between two blocks in px, 7 when left out')
     confirm_deletions  = HSDBAttribute(bool, required=True)
     editor_width       = HSDBAttribute(int,  required=True)
     hide_sidebar       = HSDBAttribute(bool, description='Keep the sidebar of a phone out of the way, it is opened from the menu button')

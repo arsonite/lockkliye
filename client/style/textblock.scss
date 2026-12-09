@@ -20,7 +20,7 @@
     // padding: 15px;
     padding: 14px;
     // margin-bottom: 12px;
-    margin-bottom: 7px;
+    margin-bottom: var(--block-gap, 7px);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     // The outline of the hovered block appears at once, its offset is not part of the outline shorthand

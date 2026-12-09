@@ -14,14 +14,15 @@
  */
 
 // React imports
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 // TeaType
 import { PlusIcon, XIcon } from '@teatype/icons';
 import { TeaCheckbox } from '@teatype/components';
 
 // Types
-import type { iChecklistData, iTableData } from '@/types';
+import { SEPARATOR_SIZES, SEPARATOR_WIDTHS } from '@/types';
+import type { iChecklistData, iSeparatorData, iTableData, tSeparatorStyle } from '@/types';
 import { TeaButton } from '@teatype/components';
 
 // The components a block can hold besides text. Each edits the data of its block through onChange.
@@ -31,6 +32,9 @@ interface iBlockContentProps<T> {
     onAutoFocused?: () => void;
     onChange: (data: T) => void;
 }
+
+// The lines of pasted text, the newline at its end does not make one more
+const pastedLines = (text: string): string[] => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
 
 // Focuses the first field of a block that was just added, after the blocks moved into place
 const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void) | undefined, focus: () => void) => {
@@ -47,25 +51,8 @@ const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void
 export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iChecklistData>) => {
     const { items } = data;
     const inputs = useRef(new Map<string, HTMLTextAreaElement>());
-    const listRef = useRef<HTMLDivElement>(null);
     // The item that gets the focus once the list is rendered again
     const focusNext = useRef<string | null>(null);
-
-    // An item grows with its text, field-sizing is not there in Safari
-    const fit = () =>
-        inputs.current.forEach((input) => {
-            input.style.height = 'auto';
-            input.style.height = `${input.scrollHeight}px`;
-        });
-    useLayoutEffect(fit);
-    useEffect(() => {
-        const list = listRef.current;
-        if (!list) return;
-        // The width of the list decides where a line breaks
-        const observer = new ResizeObserver(fit);
-        observer.observe(list);
-        return () => observer.disconnect();
-    }, []);
 
     useEffect(() => {
         if (focusNext.current) {
@@ -93,37 +80,54 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
     };
 
     return (
-        <div ref={listRef} className='checklist'>
+        <div className='checklist'>
             {items.map((item, index) => (
                 <div key={item.id} className={`checklist__item ${item.done ? 'checklist__item--done' : ''}`}>
                     <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
-                    <textarea
-                        ref={(element) => {
-                            if (element) inputs.current.set(item.id, element);
-                            else inputs.current.delete(item.id);
-                        }}
-                        className='checklist__text'
-                        rows={1}
-                        placeholder='Item'
-                        spellCheck={false}
-                        value={item.text}
-                        onChange={(event) => update(item.id, { text: event.target.value })}
-                        onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
+                    {/* The copy of the text gives the field its size: it grows with its text, up to the width of the note, and wraps there */}
+                    <div className='checklist__field' data-text={item.text || 'Item'}>
+                        <textarea
+                            ref={(element) => {
+                                if (element) inputs.current.set(item.id, element);
+                                else inputs.current.delete(item.id);
+                            }}
+                            className='checklist__text'
+                            rows={1}
+                            placeholder='Item'
+                            spellCheck={false}
+                            value={item.text}
+                            onChange={(event) => update(item.id, { text: event.target.value })}
+                            onPaste={(event) => {
+                                const lines = pastedLines(event.clipboardData.getData('text'));
+                                if (lines.length < 2) return;
                                 event.preventDefault();
-                                addAfter(index);
-                            } else if (event.key === 'Backspace' && !item.text && items.length > 1) {
-                                event.preventDefault();
-                                remove(index);
-                            } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                                const target = items[index + (event.key === 'ArrowUp' ? -1 : 1)];
-                                if (target) {
+                                const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+                                const rest = [...lines];
+                                const first = item.text.slice(0, from) + rest.shift();
+                                const last = rest.pop() + item.text.slice(to);
+                                const added = [...rest, last].map((text) => ({ id: crypto.randomUUID(), text, done: false }));
+                                focusNext.current = added[added.length - 1].id;
+                                const next = [...items];
+                                next.splice(index, 1, { ...item, text: first }, ...added);
+                                onChange({ items: next });
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
                                     event.preventDefault();
-                                    inputs.current.get(target.id)?.focus();
+                                    addAfter(index);
+                                } else if (event.key === 'Backspace' && !item.text && items.length > 1) {
+                                    event.preventDefault();
+                                    remove(index);
+                                } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                                    const target = items[index + (event.key === 'ArrowUp' ? -1 : 1)];
+                                    if (target) {
+                                        event.preventDefault();
+                                        inputs.current.get(target.id)?.focus();
+                                    }
                                 }
-                            }
-                        }}
-                    />
+                            }}
+                        />
+                    </div>
                     {items.length > 1 && (
                         <TeaButton
                             variant='borderless'
@@ -149,6 +153,67 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
                     Item
                 </TeaButton>
             </div>
+        </div>
+    );
+};
+
+// These are drawn with signs, the others with borders. More signs than any width needs, the rest wraps into a line that is cut off
+const SEPARATOR_SIGNS: Partial<Record<tSeparatorStyle, string>> = {
+    dots: '• '.repeat(200),
+    stars: '✦ '.repeat(200),
+};
+
+// The wave is a mask, and its stroke width cannot be a CSS variable inside of it
+const waveOf = (width: number) => {
+    const height = 8 + width;
+    const mid = height / 2;
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='16' height='${height}' viewBox='0 0 16 ${height}'><path d='M0 ${mid} Q4 ${mid - 3} 8 ${mid} T16 ${mid}' fill='none' stroke='black' stroke-width='${width}'/></svg>`;
+    const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+    return { height, WebkitMaskImage: mask, maskImage: mask };
+};
+
+// A line across the width, with the text in the middle if there is one: ------ text ------
+export const SeparatorLine = ({ data }: { data: iSeparatorData }) => {
+    const { style, text } = data;
+    const width = data.width ?? SEPARATOR_WIDTHS[style];
+    const color = data.color && data.color !== 'inherit' ? data.color : undefined;
+    const em = SEPARATOR_SIZES.find(([size]) => size === (data.size ?? 'normal'))?.[2];
+    const rule = (side: string) => (
+        <span
+            className={`separator__rule separator__rule--${style} separator__rule--${side}`}
+            style={style === 'wave' ? waveOf(width) : undefined}
+        >
+            {SEPARATOR_SIGNS[style]}
+        </span>
+    );
+    const label = text?.trim();
+
+    return (
+        <div
+            className='separator__row'
+            role='separator'
+            style={{ '--sep-width': `${width}px`, ...(color ? { '--sep-color': color } : {}) } as CSSProperties}
+        >
+            {rule(label ? 'start' : 'whole')}
+            {label && (
+                <>
+                    <span className='separator__text' style={{ fontSize: em }}>
+                        {label}
+                    </span>
+                    {rule('end')}
+                </>
+            )}
+        </div>
+    );
+};
+
+// Nothing to edit here, the style and the text are chosen in the block customizer
+export const SeparatorBlock = ({ data, autoFocus, onAutoFocused }: Omit<iBlockContentProps<iSeparatorData>, 'onChange'>) => {
+    useAutoFocus(autoFocus, onAutoFocused, () => undefined);
+
+    return (
+        <div className='separator'>
+            <SeparatorLine data={data} />
         </div>
     );
 };
@@ -210,6 +275,21 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
                                         spellCheck={false}
                                         value={cell}
                                         onChange={(event) => setCell(r, c, event.target.value)}
+                                        onPaste={(event) => {
+                                            // Lines go to the cells below, tabs (a spreadsheet) to the cells beside, the table grows
+                                            const lines = pastedLines(event.clipboardData.getData('text'));
+                                            const pieces = lines.map((line) => line.split('\t'));
+                                            if (pieces.length < 2 && pieces[0].length < 2) return;
+                                            event.preventDefault();
+                                            const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+                                            pieces[0][0] = cell.slice(0, from) + pieces[0][0];
+                                            if (pieces[0].length === 1) pieces[0][0] += cell.slice(to);
+                                            const width = Math.max(columns, c + Math.max(...pieces.map((p) => p.length)));
+                                            const next = rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]);
+                                            while (next.length < r + pieces.length) next.push(Array<string>(width).fill(''));
+                                            pieces.forEach((piece, i) => piece.forEach((value, j) => (next[r + i][c + j] = value)));
+                                            onChange({ rows: next });
+                                        }}
                                         onKeyDown={(event) => {
                                             if (event.key !== 'Enter') return;
                                             event.preventDefault();

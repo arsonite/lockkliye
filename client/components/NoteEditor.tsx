@@ -27,6 +27,7 @@ import {
     NoteIcon,
     PencilIcon,
     RedoIcon,
+    SeparatorIcon,
     TableIcon,
     TemplateIcon,
     UndoIcon,
@@ -58,6 +59,7 @@ const COMPONENTS: [tBlockKind, string, React.ReactNode][] = [
     ['checklist', 'Checklist', <ChecklistIcon key='checklist' />],
     ['table', 'Table', <TableIcon key='table' />],
     ['code', 'Code block', <CodeIcon key='code' />],
+    ['separator', 'Separator', <SeparatorIcon key='separator' />],
 ];
 
 interface iNoteEditorProps {
@@ -544,7 +546,7 @@ export const NoteEditor = ({
         <div key='workspace-drop' className='note-editor__block-wrapper'>
             <div
                 className='note-editor__block-placeholder'
-                style={{ height: drop.height, marginBottom: 7, width: drop.widthPercent && !mobile ? `${drop.widthPercent}%` : undefined }}
+                style={{ height: drop.height, marginBottom: 'var(--block-gap, 7px)', width: drop.widthPercent && !mobile ? `${drop.widthPercent}%` : undefined }}
             />
         </div>
     );

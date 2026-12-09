@@ -45,6 +45,7 @@ import { enabledOf } from '@/tools/palette';
 
 // Types
 import type { iBlockStyle } from '@/types';
+import { DEFAULT_BLOCK_GAP } from '@/types';
 
 /**
  * Main application shell.
@@ -359,9 +360,11 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             className={`notes-app ${sidebarExpanded && !mobile ? '' : 'notes-app--rail'} ${mobile ? 'notes-app--mobile' : ''} ${hidden ? 'notes-app--hidden' : ''} ${
                 held.startsWith('ctrl') ? 'notes-app--ctrl' : ''
             } ${store.lightMode ? 'light-mode' : ''}`}
+            style={{ '--block-gap': `${store.blockGap ?? DEFAULT_BLOCK_GAP}px` } as React.CSSProperties}
         >
             <Sidebar
                 notes={store.notes}
+                trashedNotes={store.trashedNotes}
                 folders={store.folders}
                 activeNoteId={store.activeNoteId}
                 expanded={sidebarExpanded}
@@ -386,7 +389,11 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 onCreateTemplate={handleCreateTemplate}
                 onCreateFromTemplate={handleCreateFromTemplate}
                 onSetTemplate={store.setNoteTemplate}
-                onDeleteNote={store.deleteNote}
+                onDuplicateNote={store.duplicateNote}
+                onDeleteNote={store.trashNote}
+                onRestoreNote={store.restoreNote}
+                onDeleteNotePermanently={store.deleteNotePermanently}
+                onEmptyTrash={store.emptyTrash}
                 onMoveNote={store.moveNote}
                 onCreateFolder={store.createNewFolder}
                 onUpdateFolder={store.updateFolder}
@@ -422,6 +429,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         anchorStyle={store.anchorStyle}
                         onAnchorStyleChange={store.setAnchorStyle}
                         onEditorWidthChange={store.setEditorWidth}
+                        blockGap={store.blockGap ?? DEFAULT_BLOCK_GAP}
+                        onBlockGapChange={store.setBlockGap}
                         onConfirmDeletionsChange={store.setConfirmDeletions}
                         onShowBlockBordersChange={store.setShowBlockBorders}
                         onShowStyleButtonChange={store.setShowStyleButton}

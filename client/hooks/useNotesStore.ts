@@ -14,7 +14,7 @@
  */
 
 // React imports
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
 // TeaType Sync
 import { usePersist } from '@teatype/sync';
@@ -23,7 +23,7 @@ import { usePersist } from '@teatype/sync';
 import { iNote, iFolder, tFormatMode, iNotesState, iWord, iTextBlock, iBlockStyle, iAnchorStyle, iHistoryEntry, iListOptions, tBlockData, tBlockKind, tPaletteKind, tPin } from '@/types';
 
 // Util
-import { createNote, createFolder, createBlock, cloneBlock, createBlockOfKind, createWord, FORMAT_COLORS, exportNotesAsText, exportNotesAsJson, exportSettingsAsJson, importFromJson as parseImportJson } from '@/types';
+import { MAX_BLOCK_GAP, MIN_BLOCK_GAP, createNote, createFolder, createBlock, cloneBlock, createBlockOfKind, createWord, FORMAT_COLORS, exportNotesAsText, exportNotesAsJson, exportSettingsAsJson, importFromJson as parseImportJson } from '@/types';
 import { descendantIds, repairFolders } from '@/tools/folderTree';
 import { DEFAULT_ACCENT, sanitizeAccent } from '@/tools/accent';
 import { DEFAULT_ANCHOR_STYLE, sanitizeAnchorStyle } from '@/tools/anchorStyle';
@@ -31,6 +31,7 @@ import { DEFAULT_LIST_OPTIONS, sanitizeListOptions } from '@/tools/lists';
 import { MAX_ENABLED, catalogOf, defaultPalette, sanitizePalette } from '@/tools/palette';
 import { generateRandomFolderTree, generateRandomNote, randomizeDates } from '@/tools/randomGenerator';
 import { isLocked, sanitizeLockSetup } from '@/tools/lock';
+import { isExpired, isTrashed } from '@/tools/trash';
 import { createTutorialNote } from '@/tools/tutorialNote';
 import useSync from '@/sync/useSync';
 import { localStore, type iPersisted } from '@/tools/indexedDB';
@@ -342,7 +343,14 @@ const useNotesStore = (persisted: iPersisted) => {
     const historyCount = getActiveNoteHistory().length;
     const redoCount = redoStack.filter((r: iHistoryEntry) => r.noteId === state.activeNoteId).length;
 
-    const activeNote = state.notes.find((n: iNote) => n.id === state.activeNoteId) || null;
+    // The trash is kept apart, the rest of the app only sees the notes that are not in it
+    const liveNotes = useMemo(() => state.notes.filter((n: iNote) => !isTrashed(n)), [state.notes]);
+    const trashedNotes = useMemo(
+        () => state.notes.filter(isTrashed).sort((a: iNote, b: iNote) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0)),
+        [state.notes],
+    );
+
+    const activeNote = liveNotes.find((n: iNote) => n.id === state.activeNoteId) || null;
 
     // Note actions
     const createNewNote = useCallback((folderId?: string | null) => {
@@ -369,6 +377,21 @@ const useNotesStore = (persisted: iPersisted) => {
         const note: iNote = {
             ...createNote(template.title, folderId ?? null),
             blocks: template.blocks.map(cloneBlock),
+        };
+        setState((prev: iNotesState) => ({ ...prev, notes: [note, ...prev.notes], activeNoteId: note.id }));
+        return note;
+    }, [state.notes]);
+
+    // A copy of a note or template with its own ids, in the same folder. Pin, anchor status and the anchors of other notes stay with the original
+    const duplicateNote = useCallback((noteId: string) => {
+        const source = state.notes.find((n: iNote) => n.id === noteId);
+        if (!source) return null;
+        const note: iNote = {
+            ...createNote(`${source.title || 'Untitled'} copy`, source.folderId),
+            blocks: source.blocks.map(cloneBlock),
+            ...(source.workspace?.length ? { workspace: source.workspace.map(cloneBlock) } : {}),
+            ...(source.isTemplate ? { isTemplate: true } : {}),
+            ...(source.locked ? { locked: true } : {}),
         };
         setState((prev: iNotesState) => ({ ...prev, notes: [note, ...prev.notes], activeNoteId: note.id }));
         return note;
@@ -413,28 +436,75 @@ const useNotesStore = (persisted: iPersisted) => {
         }));
     }, [saveToHistory]);
 
-    const deleteNote = useCallback((noteId: string) => {
+    // Takes notes out of the app and clears their history, the others get another active note if theirs is gone. The words that
+    // pointed to them lose the anchor
+    const removeNotes = useCallback((ids: Set<string>, remove: (notes: iNote[]) => iNote[]) => {
         setState((prev: iNotesState) => {
-            const newNotes = stripAnchors(
-                prev.notes.filter((n: iNote) => n.id !== noteId),
-                (anchorId) => anchorId === noteId,
-            );
+            const kept = remove(prev.notes);
+            const notes = stripAnchors(kept, (anchorId) => ids.has(anchorId));
             // The next note is one of the same kind, the sidebar shows templates apart from the notes
-            const deletedIsTemplate = !!prev.notes.find((n: iNote) => n.id === noteId)?.isTemplate;
-            const next = newNotes.find((n: iNote) => !!n.isTemplate === deletedIsTemplate) ?? newNotes[0];
+            const goneIsTemplate = !!prev.notes.find((n: iNote) => n.id === prev.activeNoteId)?.isTemplate;
+            const live = notes.filter((n: iNote) => !isTrashed(n));
+            const next = live.find((n: iNote) => !!n.isTemplate === goneIsTemplate) ?? live[0];
             return {
                 ...prev,
-                notes: newNotes,
-                selectedAnchorId: prev.selectedAnchorId === noteId ? null : prev.selectedAnchorId,
-                activeNoteId: prev.activeNoteId === noteId
-                    ? (next?.id || null)
-                    : prev.activeNoteId,
+                notes,
+                selectedAnchorId: prev.selectedAnchorId && ids.has(prev.selectedAnchorId) ? null : prev.selectedAnchorId,
+                activeNoteId: prev.activeNoteId && ids.has(prev.activeNoteId) ? (next?.id ?? null) : prev.activeNoteId,
             };
         });
-        // Clear history for deleted note
-        setHistory((prev: iHistoryEntry[]) => prev.filter((h: iHistoryEntry) => h.noteId !== noteId));
-        setRedoStack((prev: iHistoryEntry[]) => prev.filter((r: iHistoryEntry) => r.noteId !== noteId));
+        setHistory((prev: iHistoryEntry[]) => prev.filter((h: iHistoryEntry) => !ids.has(h.noteId)));
+        setRedoStack((prev: iHistoryEntry[]) => prev.filter((r: iHistoryEntry) => !ids.has(r.noteId)));
     }, []);
+
+    // Deleting a note puts it in the trash first
+    const trashNote = useCallback(
+        (noteId: string) => {
+            const now = Date.now();
+            removeNotes(new Set([noteId]), (notes) =>
+                notes.map((n: iNote) => (n.id === noteId ? { ...n, trashedAt: now } : n)),
+            );
+        },
+        [removeNotes],
+    );
+
+    // Back in the folder it was in, or at the top level when that folder is gone
+    const restoreNote = useCallback((noteId: string) => {
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((n: iNote) =>
+                n.id === noteId
+                    ? {
+                          ...n,
+                          trashedAt: 0,
+                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId) ? n.folderId : null,
+                      }
+                    : n,
+            ),
+            activeNoteId: noteId,
+        }));
+    }, []);
+
+    const deleteNotePermanently = useCallback(
+        (noteId: string) => removeNotes(new Set([noteId]), (notes) => notes.filter((n: iNote) => n.id !== noteId)),
+        [removeNotes],
+    );
+
+    const emptyTrash = useCallback(() => {
+        const ids = new Set<string>(state.notes.filter(isTrashed).map((n: iNote) => n.id));
+        if (ids.size > 0) removeNotes(ids, (notes) => notes.filter((n: iNote) => !ids.has(n.id)));
+    }, [state.notes, removeNotes]);
+
+    // What stayed in the trash for too long is deleted, also on a device that was closed for a while
+    useEffect(() => {
+        const purge = () => {
+            const expired = new Set<string>(state.notes.filter((n: iNote) => isExpired(n)).map((n: iNote) => n.id));
+            if (expired.size > 0) removeNotes(expired, (notes) => notes.filter((n: iNote) => !expired.has(n.id)));
+        };
+        purge();
+        const timer = window.setInterval(purge, 60 * 60 * 1000);
+        return () => window.clearInterval(timer);
+    }, [state.notes, removeNotes]);
 
     const setActiveNote = useCallback((noteId: string | null) => {
         setState((prev: iNotesState) => ({ ...prev, activeNoteId: noteId }));
@@ -466,18 +536,21 @@ const useNotesStore = (persisted: iPersisted) => {
         });
     }, []);
 
-    // Deleting a folder deletes what is in it: its subfolders and all their notes, with the history of those notes
+    // Deleting a folder deletes its subfolders, and the notes in them go to the trash (they leave the folders, which are gone)
     const deleteFolder = useCallback(
         (folderId: string) => {
             const folderIds = descendantIds(state.folders, folderId).add(folderId);
-            const goneNotes = new Set(
-                state.notes.filter((n: iNote) => n.folderId && folderIds.has(n.folderId)).map((n: iNote) => n.id),
-            );
+            const inFolders = state.notes.filter((n: iNote) => n.folderId && folderIds.has(n.folderId));
+            const goneNotes = new Set(inFolders.filter((n: iNote) => !isTrashed(n)).map((n: iNote) => n.id));
+            const now = Date.now();
             setState((prev: iNotesState) => {
-                const notes = stripAnchors(
-                    prev.notes.filter((n: iNote) => !goneNotes.has(n.id)),
-                    (anchorId) => goneNotes.has(anchorId),
+                const moved = prev.notes.map((n: iNote) =>
+                    n.folderId && folderIds.has(n.folderId)
+                        ? { ...n, folderId: null, ...(isTrashed(n) ? {} : { trashedAt: now }) }
+                        : n,
                 );
+                const notes = stripAnchors(moved, (anchorId) => goneNotes.has(anchorId));
+                const live = notes.filter((n: iNote) => !isTrashed(n));
                 return {
                     ...prev,
                     folders: prev.folders.filter((f: iFolder) => !folderIds.has(f.id)),
@@ -486,7 +559,7 @@ const useNotesStore = (persisted: iPersisted) => {
                         prev.selectedAnchorId && goneNotes.has(prev.selectedAnchorId) ? null : prev.selectedAnchorId,
                     activeNoteId:
                         prev.activeNoteId && goneNotes.has(prev.activeNoteId)
-                            ? ((notes.find((n: iNote) => !n.isTemplate) ?? notes[0])?.id ?? null)
+                            ? ((live.find((n: iNote) => !n.isTemplate) ?? live[0])?.id ?? null)
                             : prev.activeNoteId,
                     activeFolderId:
                         prev.activeFolderId && folderIds.has(prev.activeFolderId) ? null : prev.activeFolderId,
@@ -906,7 +979,7 @@ const useNotesStore = (persisted: iPersisted) => {
 
     // Export functions
     const exportAsText = useCallback(() => {
-        return exportNotesAsText(state.notes.filter((note) => !isLocked(note) || lock.unlocked));
+        return exportNotesAsText(state.notes.filter((note) => !isTrashed(note) && (!isLocked(note) || lock.unlocked)));
     }, [state.notes, lock.unlocked]);
 
     const exportAsJson = useCallback(() => {
@@ -1226,6 +1299,10 @@ const useNotesStore = (persisted: iPersisted) => {
         setState((prev: iNotesState) => ({ ...prev, showStyleButton: value }));
     }, []);
 
+    const setBlockGap = useCallback((value: number) => {
+        setState((prev: iNotesState) => ({ ...prev, blockGap: Math.max(MIN_BLOCK_GAP, Math.min(MAX_BLOCK_GAP, Math.round(value))) }));
+    }, []);
+
     const setHideSidebar = useCallback((value: boolean) => {
         setState((prev: iNotesState) => ({ ...prev, hideSidebar: value }));
     }, []);
@@ -1340,6 +1417,8 @@ const useNotesStore = (persisted: iPersisted) => {
     return {
         // State
         ...state,
+        notes: liveNotes,
+        trashedNotes,
         activeNote,
         canUndo,
         canRedo,
@@ -1350,9 +1429,13 @@ const useNotesStore = (persisted: iPersisted) => {
         createNewNote,
         createNewTemplate,
         createNoteFromTemplate,
+        duplicateNote,
         setNoteTemplate,
         updateNote,
-        deleteNote,
+        trashNote,
+        restoreNote,
+        deleteNotePermanently,
+        emptyTrash,
         setActiveNote,
 
         // Folder actions
@@ -1386,6 +1469,7 @@ const useNotesStore = (persisted: iPersisted) => {
         toggleLightMode,
 
         // Editor width
+        setBlockGap,
         setEditorWidth,
 
         // Word/Block operations

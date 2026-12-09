@@ -27,6 +27,7 @@ import PaletteEditor from './PaletteEditor';
 
 // Types
 import type { iAnchorStyle, iListOptions, iPalette, tNumbering, tPaletteKind } from '@/types';
+import { MAX_BLOCK_GAP, MIN_BLOCK_GAP } from '@/types';
 
 // Utils
 import { DEFAULT_ACCENT } from '@/tools/accent';
@@ -40,6 +41,7 @@ interface iSettingsViewProps {
     accentColor: string;
     listOptions: iListOptions;
     editorWidth: number;
+    blockGap: number;
     confirmDeletions: boolean;
     showBlockBorders: boolean;
     showStyleButton: boolean;
@@ -54,6 +56,7 @@ interface iSettingsViewProps {
     anchorStyle: iAnchorStyle;
     onAnchorStyleChange: (style: iAnchorStyle) => void;
     onEditorWidthChange: (width: number) => void;
+    onBlockGapChange: (gap: number) => void;
     onConfirmDeletionsChange: (value: boolean) => void;
     onShowBlockBordersChange: (value: boolean) => void;
     onShowStyleButtonChange: (value: boolean) => void;
@@ -119,6 +122,7 @@ export const SettingsView = ({
     accentColor,
     listOptions,
     editorWidth,
+    blockGap,
     confirmDeletions,
     showBlockBorders,
     showStyleButton,
@@ -133,6 +137,7 @@ export const SettingsView = ({
     anchorStyle,
     onAnchorStyleChange,
     onEditorWidthChange,
+    onBlockGapChange,
     onConfirmDeletionsChange,
     onShowBlockBordersChange,
     onShowStyleButtonChange,
@@ -255,6 +260,20 @@ export const SettingsView = ({
                                 step: 5,
                                 unit: '%',
                                 onChange: onEditorWidthChange,
+                            },
+                        },
+                        {
+                            id: 'block-gap',
+                            label: 'Space between blocks',
+                            description: 'The distance between two blocks of a note.',
+                            control: {
+                                type: 'slider',
+                                value: blockGap,
+                                min: MIN_BLOCK_GAP,
+                                max: MAX_BLOCK_GAP,
+                                step: 1,
+                                unit: 'px',
+                                onChange: onBlockGapChange,
                             },
                         },
                         {

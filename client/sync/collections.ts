@@ -79,6 +79,7 @@ interface iSettingsItem {
     showBlockBorders: boolean;
     showStyleButton: boolean;
     hideSidebar?: boolean;
+    blockGap?: number;
     use24HourTime: boolean;
     accentColor: string;
     listOptions: iListOptions;
@@ -201,6 +202,8 @@ const noteCollection: iCollection<iNote> = {
         ...(note.locked === undefined ? {} : { locked: note.locked }),
         // The same for the template flag: a note that was never one keeps its hash
         ...(note.isTemplate === undefined ? {} : { is_template: note.isTemplate }),
+        // Restoring sends 0, a note that never was in the trash keeps its hash
+        ...(note.trashedAt === undefined ? {} : { trashed_ms: note.trashedAt }),
     }),
     fromRow: (row, key) => ({
         id: key,
@@ -212,6 +215,7 @@ const noteCollection: iCollection<iNote> = {
         order: typeof row.sort_order === 'number' ? row.sort_order : undefined,
         locked: typeof row.locked === 'boolean' ? row.locked : undefined,
         isTemplate: typeof row.is_template === 'boolean' ? row.is_template : undefined,
+        trashedAt: typeof row.trashed_ms === 'number' ? row.trashed_ms : undefined,
         createdAt: row.created_ms as number,
         updatedAt: row.updated_ms as number,
     }),
@@ -239,6 +243,7 @@ const settingsCollection: iCollection<iSettingsItem> = {
         use_24_hour_time: settings.use24HourTime,
         // Only once chosen, so the settings that never were keep their hash. Switching it off sends false
         ...(settings.hideSidebar === undefined ? {} : { hide_sidebar: settings.hideSidebar }),
+        ...(settings.blockGap === undefined ? {} : { block_gap: settings.blockGap }),
         // Only once there is a password, the settings of everyone else keep their hash
         ...(settings.lockSetup ? { lock_setup: JSON.stringify(settings.lockSetup) } : {}),
     }),
@@ -249,6 +254,7 @@ const settingsCollection: iCollection<iSettingsItem> = {
         showBlockBorders: row.show_block_borders !== false,
         showStyleButton: row.show_style_button === true,
         hideSidebar: typeof row.hide_sidebar === 'boolean' ? row.hide_sidebar : undefined,
+        blockGap: typeof row.block_gap === 'number' ? row.block_gap : undefined,
         use24HourTime: row.use_24_hour_time !== false,
         accentColor: sanitizeAccent(row.accent_color),
         listOptions: sanitizeListOptions(row.list_options ? JSON.parse(text(row.list_options)) : undefined),
