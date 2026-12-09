@@ -14,7 +14,7 @@
  */
 
 // React imports
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 
 // TeaType
 import { PlusIcon, XIcon } from '@teatype/icons';
@@ -48,6 +48,49 @@ const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void
     }, [autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 };
 
+// Ctrl/Cmd+A selects the text of the whole block (every field), which then can be copied, cut or deleted at once
+const useSelectAll = (text: () => string, clear: () => void) => {
+    const [all, setAll] = useState(false);
+    const handlers = {
+        onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
+            const modifier = event.ctrlKey || event.metaKey;
+            if (modifier && !event.shiftKey && event.key.toLowerCase() === 'a') {
+                event.preventDefault();
+                setAll(true);
+                // Selects the text of the field as well, so that the browser copies
+                (event.target as HTMLTextAreaElement).select?.();
+                return;
+            }
+            if (!all || ['Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) return;
+            if (modifier && ['c', 'x'].includes(event.key.toLowerCase())) return;
+            if (event.key === 'Backspace' || event.key === 'Delete') {
+                event.preventDefault();
+                event.stopPropagation();
+                clear();
+            }
+            setAll(false);
+        },
+        onCopy: (event: React.ClipboardEvent<HTMLElement>) => {
+            if (!all) return;
+            event.preventDefault();
+            event.clipboardData.setData('text/plain', text());
+        },
+        onCut: (event: React.ClipboardEvent<HTMLElement>) => {
+            if (!all) return;
+            event.preventDefault();
+            event.clipboardData.setData('text/plain', text());
+            clear();
+            setAll(false);
+        },
+        onPasteCapture: () => setAll(false),
+        onMouseDownCapture: () => setAll(false),
+        onBlur: (event: FocusEvent<HTMLElement>) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setAll(false);
+        },
+    };
+    return { all, handlers };
+};
+
 export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iChecklistData>) => {
     const { items } = data;
     const inputs = useRef(new Map<string, HTMLTextAreaElement>());
@@ -79,8 +122,13 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
         onChange({ items: items.filter((_, position) => position !== index) });
     };
 
+    const { all, handlers } = useSelectAll(
+        () => items.map((item) => item.text).join('\n'),
+        () => onChange({ items: [{ ...items[0], text: '', done: false }] }),
+    );
+
     return (
-        <div className='checklist'>
+        <div className={`checklist ${all ? 'checklist--all-selected' : ''}`} {...handlers}>
             {items.map((item, index) => (
                 <div key={item.id} className={`checklist__item ${item.done ? 'checklist__item--done' : ''}`}>
                     <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
@@ -258,8 +306,13 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
 
     const addRow = () => onChange({ rows: [...rows, Array<string>(columns).fill('')] });
 
+    const { all, handlers } = useSelectAll(
+        () => rows.map((row) => row.join('\t')).join('\n'),
+        () => onChange({ rows: rows.map((row) => row.map(() => '')) }),
+    );
+
     return (
-        <div className='table-block'>
+        <div className={`table-block ${all ? 'table-block--all-selected' : ''}`} {...handlers}>
             <table ref={tableRef}>
                 <tbody>
                     {rows.map((row, r) => (

@@ -115,6 +115,10 @@ interface iNoteEditorProps {
     onBlockDelete: (blockId: string) => void;
     onBlockAdd: (afterBlockId?: string) => void;
     onBlockAddBefore: (beforeBlockId: string) => void;
+    onBlockDuplicate: (blockId: string) => void;
+    onBlockCopy: (blockId: string) => void;
+    onBlockPaste: (afterBlockId: string) => void;
+    canPasteBlock: boolean;
     onFocusHandled: () => void;
     onBlockAddWithPreset: (preset: iBlockStyle, afterBlockId?: string) => void;
     onBlockReorder: (fromIndex: number, toIndex: number) => void;
@@ -174,6 +178,10 @@ export const NoteEditor = ({
     onBlockDelete,
     onBlockAdd,
     onBlockAddBefore,
+    onBlockDuplicate,
+    onBlockCopy,
+    onBlockPaste,
+    canPasteBlock,
     focusBlockId,
     locksOpen,
     workspaceOpen,
@@ -774,6 +782,10 @@ export const NoteEditor = ({
                                                     onDelete={onBlockDelete}
                                                     onAddBlockAfter={onBlockAdd}
                                                     onAddBlockBefore={onBlockAddBefore}
+                                                    onDuplicate={onBlockDuplicate}
+                                                    onCopy={onBlockCopy}
+                                                    onPaste={onBlockPaste}
+                                                    canPaste={canPasteBlock}
                                                     autoFocus={block.id === focusBlockId}
                                                     onAutoFocused={onFocusHandled}
                                                     onClearFormatMode={onClearFormatMode}

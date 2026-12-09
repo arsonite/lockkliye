@@ -79,6 +79,8 @@ interface iSettingsItem {
     showBlockBorders: boolean;
     showStyleButton: boolean;
     hideSidebar?: boolean;
+    rememberFolderStates?: boolean;
+    blockWhenOutOfSync?: boolean;
     blockGap?: number;
     use24HourTime: boolean;
     accentColor: string;
@@ -243,6 +245,8 @@ const settingsCollection: iCollection<iSettingsItem> = {
         use_24_hour_time: settings.use24HourTime,
         // Only once chosen, so the settings that never were keep their hash. Switching it off sends false
         ...(settings.hideSidebar === undefined ? {} : { hide_sidebar: settings.hideSidebar }),
+        ...(settings.rememberFolderStates === undefined ? {} : { remember_folder_states: settings.rememberFolderStates }),
+        ...(settings.blockWhenOutOfSync === undefined ? {} : { block_when_out_of_sync: settings.blockWhenOutOfSync }),
         ...(settings.blockGap === undefined ? {} : { block_gap: settings.blockGap }),
         // Only once there is a password, the settings of everyone else keep their hash
         ...(settings.lockSetup ? { lock_setup: JSON.stringify(settings.lockSetup) } : {}),
@@ -254,6 +258,8 @@ const settingsCollection: iCollection<iSettingsItem> = {
         showBlockBorders: row.show_block_borders !== false,
         showStyleButton: row.show_style_button === true,
         hideSidebar: typeof row.hide_sidebar === 'boolean' ? row.hide_sidebar : undefined,
+        rememberFolderStates: typeof row.remember_folder_states === 'boolean' ? row.remember_folder_states : undefined,
+        blockWhenOutOfSync: typeof row.block_when_out_of_sync === 'boolean' ? row.block_when_out_of_sync : undefined,
         blockGap: typeof row.block_gap === 'number' ? row.block_gap : undefined,
         use24HourTime: row.use_24_hour_time !== false,
         accentColor: sanitizeAccent(row.accent_color),

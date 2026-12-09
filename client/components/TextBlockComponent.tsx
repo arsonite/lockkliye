@@ -16,7 +16,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 
 // TeaType icons
-import { AddAboveIcon, AddBelowIcon, ContrastIcon, MenuIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
+import { AddAboveIcon, AddBelowIcon, ContrastIcon, DuplicateIcon, MenuIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
 import {
     DEFAULT_BORDER_GAP,
     MAX_SEPARATOR_WIDTH,
@@ -70,6 +70,10 @@ interface iTextBlockComponentProps {
     ) => void;
     onStyleChange: (blockId: string, style: Partial<iTextBlock['style']>) => void;
     onDelete: (blockId: string) => void;
+    onDuplicate?: (blockId: string) => void; // A copy right below, with everything of the block
+    onCopy?: (blockId: string) => void;
+    onPaste?: (afterBlockId: string) => void; // The copied block, below this one
+    canPaste?: boolean;
     onAddBlockAfter: (blockId: string) => void;
     onAddBlockBefore: (blockId: string) => void;
     autoFocus?: boolean; // The block was just added, its editor takes the focus
@@ -97,6 +101,10 @@ export const TextBlockComponent = ({
     listOptions,
     onStyleChange,
     onDelete,
+    onDuplicate,
+    onCopy,
+    onPaste,
+    canPaste = false,
     onAddBlockAfter,
     onAddBlockBefore,
     autoFocus,
@@ -119,6 +127,9 @@ export const TextBlockComponent = ({
     const [isNearEdge, setIsNearEdge] = useState(false);
     const [titleInput, setTitleInput] = useState(block.style.title || '');
     const [showCustomColorPicker, setShowCustomColorPicker] = useState(false);
+    const [showSeparatorPicker, setShowSeparatorPicker] = useState(false);
+    const [separatorColorInput, setSeparatorColorInput] = useState('#ff0000');
+    const [separatorColorAlpha, setSeparatorColorAlpha] = useState(100);
     const [showCustomGradientPicker, setShowCustomGradientPicker] = useState(false);
     const [customColorInput, setCustomColorInput] = useState('#ff0000');
     const [customColorAlpha, setCustomColorAlpha] = useState(10);
@@ -466,6 +477,47 @@ export const TextBlockComponent = ({
 
     const isSeparator = block.kind === 'separator';
     const separator = block.data as iSeparatorData;
+    const customSeparatorColor =
+        !!separator?.color && separator.color !== 'inherit' && !enabledOf('text', palette).some((entry) => entry.value === separator.color);
+
+    const blockActions = !inWorkspace && onCopy && onPaste && onDuplicate && (
+        <div className='style-menu__section'>
+            <span className='style-menu__label'>Block</span>
+            <div className='style-menu__options'>
+                <TeaButton
+                    size='xs'
+                    disableRipple
+                    onClick={() => {
+                        onCopy(block.id);
+                        setShowStyleMenu(false);
+                    }}
+                >
+                    Copy
+                </TeaButton>
+                <TeaButton
+                    size='xs'
+                    disableRipple
+                    disabled={!canPaste}
+                    onClick={() => {
+                        onPaste(block.id);
+                        setShowStyleMenu(false);
+                    }}
+                >
+                    Paste
+                </TeaButton>
+                <TeaButton
+                    size='xs'
+                    disableRipple
+                    onClick={() => {
+                        onDuplicate(block.id);
+                        setShowStyleMenu(false);
+                    }}
+                >
+                    Duplicate
+                </TeaButton>
+            </div>
+        </div>
+    );
 
     return (
         <>
@@ -567,6 +619,16 @@ export const TextBlockComponent = ({
                             >
                                 <AddBelowIcon />
                             </TeaButton>
+                            {onDuplicate && (
+                                <TeaButton
+                                    size='small'
+                                    disableRipple
+                                    onClick={() => onDuplicate(block.id)}
+                                    title='Duplicate block'
+                                >
+                                    <DuplicateIcon />
+                                </TeaButton>
+                            )}
                         </>
                     )}
                     <TeaButton theme='danger' size='small' disableRipple onClick={handleDelete} title='Delete block'>
@@ -596,6 +658,7 @@ export const TextBlockComponent = ({
 
                 {showStyleMenu && isSeparator && (
                     <div className='text-block__style-menu' ref={styleMenuRef}>
+                        {blockActions}
                         <div className='style-menu__section'>
                             <span className='style-menu__label'>Style</span>
                             <div className='style-menu__separators'>
@@ -637,11 +700,69 @@ export const TextBlockComponent = ({
                                         active={(separator.color ?? 'inherit') === value}
                                         className='style-menu__color'
                                         title={label}
-                                        style={{ background: value === 'inherit' ? 'var(--text-tertiary)' : value }}
+                                        style={{ background: value === 'inherit' ? 'var(--text-primary)' : value }}
                                         onClick={() => onDataChange?.(block.id, { ...separator, color: value })}
                                     />
                                 ))}
+                                {/* The own color of the block, last in the row */}
+                                {customSeparatorColor ? (
+                                    <TeaButton
+                                        size='xs'
+                                        iconOnly
+                                        disableRipple
+                                        active
+                                        className='style-menu__color style-menu__color--custom'
+                                        style={{ backgroundColor: separator.color }}
+                                        onClick={() => {
+                                            onDataChange?.(block.id, { ...separator, color: undefined });
+                                            setShowSeparatorPicker(false);
+                                        }}
+                                        title='Click to remove custom color'
+                                    />
+                                ) : (
+                                    <TeaButton
+                                        size='xs'
+                                        iconOnly
+                                        disableRipple
+                                        className='style-menu__color'
+                                        onClick={() => setShowSeparatorPicker(!showSeparatorPicker)}
+                                        title='Add custom color for this block'
+                                    >
+                                        +
+                                    </TeaButton>
+                                )}
                             </div>
+                            {showSeparatorPicker && (
+                                <div className='style-menu__custom-picker'>
+                                    <input
+                                        type='color'
+                                        value={separatorColorInput}
+                                        onChange={(e) => setSeparatorColorInput(e.target.value)}
+                                    />
+                                    <input
+                                        type='range'
+                                        min='0'
+                                        max='100'
+                                        value={separatorColorAlpha}
+                                        onChange={(e) => setSeparatorColorAlpha(parseInt(e.target.value))}
+                                        title='Opacity'
+                                    />
+                                    <span className='style-menu__alpha-label'>{separatorColorAlpha}%</span>
+                                    <TeaButton
+                                        theme='filled'
+                                        size='xs'
+                                        onClick={() => {
+                                            onDataChange?.(block.id, {
+                                                ...separator,
+                                                color: hexToRgba(separatorColorInput, separatorColorAlpha / 100),
+                                            });
+                                            setShowSeparatorPicker(false);
+                                        }}
+                                    >
+                                        Set
+                                    </TeaButton>
+                                </div>
+                            )}
                         </div>
                         <div className='style-menu__section'>
                             <span className='style-menu__label'>Thickness</span>
@@ -683,6 +804,7 @@ export const TextBlockComponent = ({
 
                 {showStyleMenu && !isSeparator && (
                     <div className='text-block__style-menu' ref={styleMenuRef}>
+                        {blockActions}
                         <div className='style-menu__section'>
                             <span className='style-menu__label'>Title</span>
                             <input

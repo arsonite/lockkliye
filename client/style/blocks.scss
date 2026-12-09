@@ -120,6 +120,13 @@ $block-edge: 15px;
     }
 }
 
+// Everything of the block is selected (Ctrl+A)
+.checklist--all-selected .checklist__text,
+.table-block--all-selected textarea {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius: 3px;
+}
+
 .table-block {
     position: relative;
     display: flex;
@@ -174,7 +181,7 @@ $block-edge: 15px;
 }
 
 // The separator component: a line across the block, or a row of signs, with a text in the middle if it has one.
-// --sep-width is the thickness of the line, --sep-color the color of the line and the text when one was chosen
+// --sep-width is the thickness of the line, --sep-color the color of the line and the text when one was chosen, black (white in the dark mode) if not
 .separator {
     padding: 6px 0;
 
@@ -183,15 +190,15 @@ $block-edge: 15px;
         align-items: center;
         gap: 12px;
         min-width: 0;
-        color: var(--sep-color, var(--text-tertiary));
-        font-size: 14px;
+        color: var(--sep-color, var(--text-primary));
+        font-size: 16px; // The size of the text of a block, so the sizes are the same
     }
 
     &__text {
         flex: 0 1 auto;
         max-width: 70%;
         overflow-wrap: anywhere;
-        color: var(--sep-color, var(--text-secondary));
+        color: var(--sep-color, var(--text-primary));
         line-height: 1.4;
         text-align: center;
     }
@@ -202,26 +209,26 @@ $block-edge: 15px;
         box-sizing: border-box;
 
         &--solid {
-            border-top: var(--sep-width) solid var(--sep-color, var(--border-strong));
+            border-top: var(--sep-width) solid var(--sep-color, var(--text-primary));
         }
 
         &--dashed {
-            border-top: var(--sep-width) dashed var(--sep-color, var(--border-strong));
+            border-top: var(--sep-width) dashed var(--sep-color, var(--text-primary));
         }
 
         &--dotted {
-            border-top: var(--sep-width) dotted var(--sep-color, var(--border-strong));
+            border-top: var(--sep-width) dotted var(--sep-color, var(--text-primary));
         }
 
         &--double {
             height: calc(var(--sep-width) * 3);
-            border-top: var(--sep-width) solid var(--sep-color, var(--border-strong));
-            border-bottom: var(--sep-width) solid var(--sep-color, var(--border-strong));
+            border-top: var(--sep-width) solid var(--sep-color, var(--text-primary));
+            border-bottom: var(--sep-width) solid var(--sep-color, var(--text-primary));
         }
 
         // The line fades out towards the side without text
         &--fade {
-            --fade-color: var(--sep-color, var(--text-tertiary));
+            --fade-color: var(--sep-color, var(--text-primary));
 
             height: var(--sep-width);
             background: linear-gradient(90deg, transparent, var(--fade-color) 50%, transparent);
@@ -237,7 +244,7 @@ $block-edge: 15px;
 
         // The mask and the height are set by the block
         &--wave {
-            background: var(--sep-color, var(--text-tertiary));
+            background: var(--sep-color, var(--text-primary));
             -webkit-mask-repeat: repeat-x;
             mask-repeat: repeat-x;
             -webkit-mask-position: center;

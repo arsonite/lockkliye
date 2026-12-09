@@ -181,6 +181,8 @@ const useNotesStore = (persisted: iPersisted) => {
     const [redoStack, setRedoStack] = useState<iHistoryEntry[]>(() => persisted.redo ?? []);
     // A block that was just added, the editor of it takes the focus and scrolls into view
     const [focusBlockId, setFocusBlockId] = useState<string | null>(null);
+    // The block that was copied, it stays until another one is copied
+    const [copiedBlock, setCopiedBlock] = useState<iTextBlock | null>(null);
     const isUndoing = useRef(false);
     const lastChange = useRef<{ noteId: string; group: string; time: number } | null>(null);
 
@@ -756,6 +758,47 @@ const useNotesStore = (persisted: iPersisted) => {
         return newBlock;
     }, [saveToHistory]);
 
+    // Puts a copy of the block (all of it: content, style, width, data) right after the original
+    const duplicateBlock = useCallback((noteId: string, blockId: string) => {
+        const source = state.notes.find((note: iNote) => note.id === noteId)?.blocks.find((block: iTextBlock) => block.id === blockId);
+        if (!source) return;
+        saveToHistory(noteId, 'Duplicate block');
+        const copy = cloneBlock(source);
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((note: iNote) => {
+                if (note.id !== noteId) return note;
+                const blocks = [...note.blocks];
+                blocks.splice(blocks.findIndex((block: iTextBlock) => block.id === blockId) + 1, 0, copy);
+                return { ...note, blocks, updatedAt: Date.now() };
+            }),
+        }));
+        setFocusBlockId(copy.id);
+    }, [state.notes, saveToHistory]);
+
+    const copyBlock = useCallback((noteId: string, blockId: string) => {
+        const source = state.notes.find((note: iNote) => note.id === noteId)?.blocks.find((block: iTextBlock) => block.id === blockId);
+        if (source) setCopiedBlock(structuredClone(source));
+    }, [state.notes]);
+
+    // The copied block can be pasted as often as wanted, every time as a block of its own
+    const pasteBlock = useCallback((noteId: string, afterBlockId?: string) => {
+        if (!copiedBlock) return;
+        saveToHistory(noteId, 'Paste block');
+        const copy = cloneBlock(copiedBlock);
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((note: iNote) => {
+                if (note.id !== noteId) return note;
+                const blocks = [...note.blocks];
+                const index = afterBlockId ? blocks.findIndex((block: iTextBlock) => block.id === afterBlockId) : -1;
+                blocks.splice(index < 0 ? blocks.length : index + 1, 0, copy);
+                return { ...note, blocks, updatedAt: Date.now() };
+            }),
+        }));
+        setFocusBlockId(copy.id);
+    }, [copiedBlock, saveToHistory]);
+
     const updateBlock = useCallback((noteId: string, blockId: string, updates: Partial<iTextBlock>) => {
         saveToHistory(noteId, 'Update block');
         setState((prev: iNotesState) => ({
@@ -1307,6 +1350,14 @@ const useNotesStore = (persisted: iPersisted) => {
         setState((prev: iNotesState) => ({ ...prev, hideSidebar: value }));
     }, []);
 
+    const setRememberFolderStates = useCallback((value: boolean) => {
+        setState((prev: iNotesState) => ({ ...prev, rememberFolderStates: value }));
+    }, []);
+
+    const setBlockWhenOutOfSync = useCallback((value: boolean) => {
+        setState((prev: iNotesState) => ({ ...prev, blockWhenOutOfSync: value }));
+    }, []);
+
     const setAccentColor = useCallback((value: string) => {
         setState((prev: iNotesState) => ({ ...prev, accentColor: sanitizeAccent(value) }));
     }, []);
@@ -1476,6 +1527,10 @@ const useNotesStore = (persisted: iPersisted) => {
         updateWordFormat,
         addBlock,
         addBlockBefore,
+        duplicateBlock,
+        copyBlock,
+        pasteBlock,
+        hasCopiedBlock: !!copiedBlock,
         focusBlockId,
         setFocusBlockId,
         updateBlock,
@@ -1513,6 +1568,8 @@ const useNotesStore = (persisted: iPersisted) => {
         setShowBlockBorders,
         setShowStyleButton,
         setHideSidebar,
+        setRememberFolderStates,
+        setBlockWhenOutOfSync,
         setAccentColor,
         setListOptions,
         setAnchorStyle,
@@ -1540,6 +1597,7 @@ const useNotesStore = (persisted: iPersisted) => {
         dirtyNoteIds: sync.dirtyNoteIds,
         save: sync.save,
         syncStatus: sync.syncStatus,
+        outOfSync: sync.outOfSync,
         unsavedCount: sync.unsavedCount,
     };
 };

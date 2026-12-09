@@ -80,6 +80,8 @@ const settingsOf = (state: iNotesState): iSettingsItem => ({
     showBlockBorders: state.showBlockBorders,
     showStyleButton: state.showStyleButton,
     hideSidebar: state.hideSidebar,
+    rememberFolderStates: state.rememberFolderStates,
+    blockWhenOutOfSync: state.blockWhenOutOfSync,
     blockGap: state.blockGap,
     use24HourTime: state.use24HourTime,
     accentColor: state.accentColor,
@@ -123,7 +125,7 @@ const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setSt
     const settings = useMemo(
         () => settingsOf(state),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.showStyleButton, state.hideSidebar, state.blockGap, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.lockSetup, state.palette],
+        [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.showStyleButton, state.hideSidebar, state.rememberFolderStates, state.blockWhenOutOfSync, state.blockGap, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.lockSetup, state.palette],
     );
     const presets = useMemo(
         () => deriveItems([], [], state.blockPresets, settings, []).presets,
@@ -139,7 +141,7 @@ const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setSt
         { collection: presetCollection, items: presets },
     ];
 
-    const { dirty, meta, save, status, unsavedCount } = useGenericSync<{
+    const { dirty, meta, outOfSync, save, status, unsavedCount } = useGenericSync<{
         snapshot: iNotesState;
         snapshotHistory: iHistoryEntry[];
         snapshotSettings: iSettingsItem;
@@ -151,6 +153,11 @@ const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setSt
             listing: 'server',
             // Every word of every note would be listed again whenever the app is opened from the app switcher
             refreshOnVisible: false,
+        },
+        // Every change of a block or word also changes its note, so the notes, folders, settings and presets say it all
+        consistency: {
+            enabled: state.blockWhenOutOfSync !== false,
+            collections: [folderCollection, noteCollection, settingsCollection, presetCollection],
         },
         collections: COLLECTIONS,
         version: META_VERSION,
@@ -228,6 +235,7 @@ const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setSt
     return {
         dirtyNoteIds: dirty.notes.dirty,
         meta,
+        outOfSync,
         save,
         syncStatus: status,
         unsavedCount,

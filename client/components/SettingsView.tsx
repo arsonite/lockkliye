@@ -47,6 +47,8 @@ interface iSettingsViewProps {
     showStyleButton: boolean;
     use24HourTime: boolean;
     hideSidebar: boolean;
+    rememberFolderStates: boolean;
+    blockWhenOutOfSync: boolean;
     palette: iPalette;
     toast: iUseTeaToastReturn;
 
@@ -62,6 +64,8 @@ interface iSettingsViewProps {
     onShowStyleButtonChange: (value: boolean) => void;
     onUse24HourTimeChange: (value: boolean) => void;
     onHideSidebarChange: (value: boolean) => void;
+    onRememberFolderStatesChange: (value: boolean) => void;
+    onBlockWhenOutOfSyncChange: (value: boolean) => void;
     hasPassword: boolean;
     locksOpen: boolean;
     onSetPassword: () => void;
@@ -128,6 +132,8 @@ export const SettingsView = ({
     showStyleButton,
     use24HourTime,
     hideSidebar,
+    rememberFolderStates,
+    blockWhenOutOfSync,
     palette,
     toast,
 
@@ -143,6 +149,8 @@ export const SettingsView = ({
     onShowStyleButtonChange,
     onUse24HourTimeChange,
     onHideSidebarChange,
+    onRememberFolderStatesChange,
+    onBlockWhenOutOfSyncChange,
     hasPassword,
     locksOpen,
     onSetPassword,
@@ -282,6 +290,13 @@ export const SettingsView = ({
                             description:
                                 'On a phone: no sidebar or rail, swipe from the left edge to the right to open it and from the right to the left to close it. The desktop ignores this.',
                             control: { type: 'toggle', value: hideSidebar, onChange: onHideSidebarChange },
+                        },
+                        {
+                            id: 'remember-folder-states',
+                            label: 'Remember open folders',
+                            description:
+                                'Keeps folders open or closed between sessions and on all devices. Off: folders start open and only stay as you left them until the app is reloaded.',
+                            control: { type: 'toggle', value: rememberFolderStates, onChange: onRememberFolderStatesChange },
                         },
                     ],
                 },
@@ -650,6 +665,19 @@ export const SettingsView = ({
             developer: true,
             description: 'Tools for testing the app. They can change or remove your data.',
             groups: [
+                {
+                    id: 'sync',
+                    title: 'Sync',
+                    items: [
+                        {
+                            id: 'block-when-out-of-sync',
+                            label: 'Block the app while out of sync',
+                            description:
+                                'Every few seconds, and when the app comes back to the front, the server is asked whether another device changed something. If so, the app is blurred ("Syncing") until the changes are here. Off: the app stays usable and the changes arrive with the next save.',
+                            control: { type: 'toggle', value: blockWhenOutOfSync, onChange: onBlockWhenOutOfSyncChange },
+                        },
+                    ],
+                },
                 {
                     id: 'generators',
                     title: 'Generators',

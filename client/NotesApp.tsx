@@ -331,6 +331,18 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         }
     };
 
+    const handleBlockDuplicate = (blockId: string) => {
+        if (store.activeNoteId) store.duplicateBlock(store.activeNoteId, blockId);
+    };
+
+    const handleBlockCopy = (blockId: string) => {
+        if (store.activeNoteId) store.copyBlock(store.activeNoteId, blockId);
+    };
+
+    const handleBlockPaste = (afterBlockId: string) => {
+        if (store.activeNoteId) store.pasteBlock(store.activeNoteId, afterBlockId);
+    };
+
     const handleBlockAddWithPreset = (preset: iBlockStyle, afterBlockId?: string) => {
         if (store.activeNoteId) {
             store.addBlockWithPreset(store.activeNoteId, preset, afterBlockId);
@@ -361,6 +373,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 held.startsWith('ctrl') ? 'notes-app--ctrl' : ''
             } ${store.lightMode ? 'light-mode' : ''}`}
             style={{ '--block-gap': `${store.blockGap ?? DEFAULT_BLOCK_GAP}px` } as React.CSSProperties}
+            inert={store.outOfSync}
         >
             <Sidebar
                 notes={store.notes}
@@ -374,6 +387,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 syncStatus={store.syncStatus}
                 unsavedCount={store.unsavedCount}
                 use24HourTime={store.use24HourTime}
+                rememberFolderStates={!!store.rememberFolderStates}
                 onToggle={toggleSidebar}
                 onSave={handleSave}
                 onNoteSelect={(noteId) => {
@@ -403,6 +417,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                     setShowSettings((open) => !open);
                     closeSheet();
                 }}
+                onCloseSettings={() => setShowSettings(false)}
                 onSetPin={store.setNotePin}
                 onToggleLock={handleToggleLock}
                 locksOpen={store.unlocked}
@@ -424,6 +439,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onToggleLightMode={store.toggleLightMode}
                         hideSidebar={hideSidebar}
                         onHideSidebarChange={store.setHideSidebar}
+                        rememberFolderStates={!!store.rememberFolderStates}
+                        onRememberFolderStatesChange={store.setRememberFolderStates}
+                        blockWhenOutOfSync={store.blockWhenOutOfSync !== false}
+                        onBlockWhenOutOfSyncChange={store.setBlockWhenOutOfSync}
                         onAccentColorChange={store.setAccentColor}
                         onListOptionsChange={store.setListOptions}
                         anchorStyle={store.anchorStyle}
@@ -519,6 +538,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onBlockDelete={handleBlockDelete}
                         onBlockAdd={handleBlockAdd}
                         onBlockAddBefore={handleBlockAddBefore}
+                        onBlockDuplicate={handleBlockDuplicate}
+                        onBlockCopy={handleBlockCopy}
+                        onBlockPaste={handleBlockPaste}
+                        canPasteBlock={store.hasCopiedBlock}
                         focusBlockId={store.focusBlockId}
                         onFocusHandled={() => store.setFocusBlockId(null)}
                         onBlockAddWithPreset={handleBlockAddWithPreset}
@@ -552,6 +575,15 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             <ModeCursor formatMode={store.formatMode} selectedColor={store.selectedColor} />
 
             <TeaToastContainer toasts={toast.toasts} onRemove={toast.removeToast} position={toast.position} />
+
+            {store.outOfSync && (
+                <div className='sync-block' role='status' aria-live='polite'>
+                    <div className='sync-block__label'>
+                        <span className='sync-block__dot' />
+                        Syncing
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

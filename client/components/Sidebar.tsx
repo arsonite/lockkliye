@@ -85,6 +85,8 @@ interface iSidebarProps {
     onUpdateFolder: (folderId: string, updates: Partial<iFolder>) => void;
     onDeleteFolder: (folderId: string) => void;
     onOpenSettings: () => void;
+    rememberFolderStates: boolean; // Folders stay open or closed (saved with the folder), otherwise only until a reload
+    onCloseSettings: () => void;
     onSetPin: (noteId: string, pin: tPin | undefined) => void;
     onToggleLock: (noteId: string) => void;
     locksOpen: boolean; // Locked notes are readable right now
@@ -149,6 +151,8 @@ export const Sidebar = ({
     onUpdateFolder,
     onDeleteFolder,
     onOpenSettings,
+    rememberFolderStates,
+    onCloseSettings,
     onSetPin,
     onToggleLock,
     locksOpen,
@@ -278,10 +282,19 @@ export const Sidebar = ({
     };
 
     // Whether a folder is open is kept with the folder, so it is synced and every browser shows the same
-    const isCollapsed = (folderId: string) => !!allFolders.find((folder) => folder.id === folderId)?.collapsed;
-    const toggleCollapsed = (folderId: string) => onUpdateFolder(folderId, { collapsed: !isCollapsed(folderId) });
+    // Not remembered, the state of a folder is only kept here and starts open
+    const [sessionCollapsed, setSessionCollapsed] = useState<Record<string, boolean>>({});
+    const isCollapsed = (folderId: string) =>
+        rememberFolderStates
+            ? !!allFolders.find((folder) => folder.id === folderId)?.collapsed
+            : !!sessionCollapsed[folderId];
+    const setCollapsed = (folderId: string, collapsed: boolean) =>
+        rememberFolderStates
+            ? onUpdateFolder(folderId, { collapsed })
+            : setSessionCollapsed((current) => ({ ...current, [folderId]: collapsed }));
+    const toggleCollapsed = (folderId: string) => setCollapsed(folderId, !isCollapsed(folderId));
     const openFolder = (folderId: string) => {
-        if (isCollapsed(folderId)) onUpdateFolder(folderId, { collapsed: false });
+        if (isCollapsed(folderId)) setCollapsed(folderId, false);
     };
 
     const submitFolderForm = () => {
@@ -744,7 +757,7 @@ export const Sidebar = ({
 
     const renderFolder = (folder: iFolder, depth: number, showAll = false): React.ReactNode => {
         // A search opens every folder it found something in, and shows all of a folder whose name it found
-        const open = needle ? true : !folder.collapsed;
+        const open = needle ? true : !isCollapsed(folder.id);
         const everything = showAll || folderNameMatches(folder);
 
         return (
@@ -828,11 +841,14 @@ export const Sidebar = ({
             {spaces}
             {space === 'trash' ? (
                 trashedNotes.length === 0 ? (
-                    <div id='sidebar-empty'>The trash is empty. Deleted notes stay here for {TRASH_DAYS} days.</div>
+                    <div id='sidebar-empty'>
+                        The trash is empty.
+                        <small className='sidebar-trash-hint'>Deleted notes stay here for {TRASH_DAYS} days.</small>
+                    </div>
                 ) : (
                     <>
                         <div className='sidebar-trash-bar'>
-                            <span>Kept {TRASH_DAYS} days</span>
+                            <span className='sidebar-trash-hint'>Kept {TRASH_DAYS} days</span>
                             <TeaButton
                                 variant='borderless'
                                 theme='danger'
@@ -876,6 +892,16 @@ export const Sidebar = ({
         </div>
     );
 
+    // The trash and the settings are both shown in the main area, so one closes the other
+    const openTrash = () => {
+        setSpace('trash');
+        if (settingsOpen) onCloseSettings();
+    };
+    const openSettings = () => {
+        if (!settingsOpen && space === 'trash') setSpace(activeNote?.isTemplate ? 'templates' : 'notes');
+        onOpenSettings();
+    };
+
     const syncLabel =
         syncStatus === 'syncing'
             ? 'Saving...'
@@ -904,9 +930,9 @@ export const Sidebar = ({
                 variant='borderless'
                 fullWidth
                 align='start'
-                active={space === 'trash'}
+                active={space === 'trash' && !settingsOpen}
                 icon={<TrashIcon />}
-                onClick={() => setSpace('trash')}
+                onClick={openTrash}
             >
                 {trashedNotes.length > 0 ? `Trash (${trashedNotes.length})` : 'Trash'}
             </TeaButton>
@@ -917,7 +943,7 @@ export const Sidebar = ({
                 align='start'
                 active={settingsOpen}
                 icon={<SettingsIcon />}
-                onClick={onOpenSettings}
+                onClick={openSettings}
             >
                 Settings
             </TeaButton>
@@ -940,7 +966,7 @@ export const Sidebar = ({
             <TeaButton
                 variant='borderless'
                 active={settingsOpen}
-                onClick={onOpenSettings}
+                onClick={openSettings}
                 title='Settings'
             >
                 <SettingsIcon />

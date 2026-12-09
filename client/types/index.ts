@@ -264,6 +264,8 @@ interface iNotesState {
     showStyleButton: boolean; // Show the block style button next to a block, the style menu always opens with a right-click
     blockGap?: number; // Space between two blocks in px, DEFAULT_BLOCK_GAP when not set
     hideSidebar?: boolean; // On a phone the sidebar only comes in by a swipe from the left edge
+    rememberFolderStates?: boolean; // Whether folders stay open or closed (saved and synced), off by default
+    blockWhenOutOfSync?: boolean; // The app is blurred while the server has changes of another device, on unless a developer turned it off
     use24HourTime: boolean; // Times are shown as 14:30 instead of 2:30 PM
     accentColor: string; // Hex color of the accents, orange by default
     listOptions: iListOptions;
