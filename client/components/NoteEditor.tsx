@@ -24,6 +24,7 @@ import {
     ChecklistIcon,
     CodeIcon,
     DragHandleIcon,
+    DuplicateIcon,
     NoteIcon,
     PencilIcon,
     RedoIcon,
@@ -38,6 +39,7 @@ import { TeaButton, TeaModal, TeaPopover } from '@teatype/components';
 // Components
 import FloatingToolbar from './FloatingToolbar';
 import MiscToolbar from './MiscToolbar';
+import NoteTrash from './NoteTrash';
 import Workspace from './Workspace';
 import { TextBlockComponent } from './TextBlockComponent';
 
@@ -93,6 +95,10 @@ interface iNoteEditorProps {
     onLockNote: () => void; // Puts the password lock on this note
     onCreateFromTemplate: () => void;
     onWorkspaceToggle: () => void;
+    trashOpen: boolean;
+    onTrashToggle: () => void;
+    onRestoreTrashedBlock: (blockId: string) => void;
+    onDeleteTrashedBlock: (blockId?: string) => void; // Without an id: all of them
     onBlockToWorkspace: (blockId: string, index?: number) => void;
     onWorkspaceReorder: (blockId: string, toIndex: number) => void;
     onBlockFromWorkspace: (blockId: string, index?: number) => void;
@@ -118,6 +124,7 @@ interface iNoteEditorProps {
     onBlockDuplicate: (blockId: string) => void;
     onBlockCopy: (blockId: string) => void;
     onBlockPaste: (afterBlockId: string) => void;
+    onBlockPasteAt: (index: number) => void; // The copied block, at the place of the empty space that was clicked
     canPasteBlock: boolean;
     onFocusHandled: () => void;
     onBlockAddWithPreset: (preset: iBlockStyle, afterBlockId?: string) => void;
@@ -162,6 +169,10 @@ export const NoteEditor = ({
     onLockNote,
     onCreateFromTemplate,
     onWorkspaceToggle,
+    trashOpen,
+    onTrashToggle,
+    onRestoreTrashedBlock,
+    onDeleteTrashedBlock,
     onBlockToWorkspace,
     onWorkspaceReorder,
     onBlockFromWorkspace,
@@ -181,6 +192,7 @@ export const NoteEditor = ({
     onBlockDuplicate,
     onBlockCopy,
     onBlockPaste,
+    onBlockPasteAt,
     canPasteBlock,
     focusBlockId,
     locksOpen,
@@ -595,7 +607,6 @@ export const NoteEditor = ({
                     selectedAnchorId={selectedAnchorId}
                     formatPicks={formatPicks}
                     onOpenAnchor={onOpenNote}
-                    confirmDeletions={confirmDeletions}
                     onWordFormatChange={onWordFormatChange}
                     onWordsChange={onWordsChange}
                     onDataChange={onBlockDataChange}
@@ -618,7 +629,7 @@ export const NoteEditor = ({
     return (
         <div
             className={`note-editor ${showBlockBorders ? 'note-editor--block-borders' : ''} ${
-                workspaceOpen ? 'note-editor--workspace' : ''
+                workspaceOpen || trashOpen ? 'note-editor--workspace' : ''
             } ${mobile ? 'note-editor--mobile' : ''}`}
             onContextMenu={handleEmptySpaceMenu}
             {...emptyPress.handlers}
@@ -653,6 +664,9 @@ export const NoteEditor = ({
                     workspaceOpen={workspaceOpen}
                     workspaceCount={note.workspace?.length ?? 0}
                     onWorkspaceToggle={onWorkspaceToggle}
+                    trashOpen={trashOpen}
+                    trashCount={note.trash?.length ?? 0}
+                    onTrashToggle={onTrashToggle}
                 />
             </div>
 
@@ -772,7 +786,6 @@ export const NoteEditor = ({
                                                     selectedAnchorId={selectedAnchorId}
                                                     formatPicks={formatPicks}
                                                     onOpenAnchor={onOpenNote}
-                                                    confirmDeletions={confirmDeletions}
                                                     onWordFormatChange={onWordFormatChange}
                                                     onWordsChange={onWordsChange}
                                                     onDataChange={onBlockDataChange}
@@ -828,7 +841,6 @@ export const NoteEditor = ({
                                 selectedColor={selectedColor}
                                 palette={palette}
                                 selectedSize={selectedSize}
-                                confirmDeletions={false}
                                 onWordFormatChange={() => {}}
                                 onWordsChange={() => {}}
                                 onStyleChange={() => {}}
@@ -1008,6 +1020,20 @@ export const NoteEditor = ({
                             {label}
                         </TeaButton>
                     ))}
+                    <TeaButton
+                        variant='borderless'
+                        size='small'
+                        fullWidth
+                        align='start'
+                        icon={<DuplicateIcon />}
+                        disabled={!canPasteBlock}
+                        onClick={() => {
+                            onBlockPasteAt(insertMenu.index);
+                            setInsertMenu(null);
+                        }}
+                    >
+                        Paste block
+                    </TeaButton>
                 </TeaPopover>
             )}
 
@@ -1179,6 +1205,17 @@ export const NoteEditor = ({
                         onBlockFromWorkspace(blockId, indexAt(y));
                     }}
                     onClose={onWorkspaceToggle}
+                />
+            )}
+
+            {trashOpen && (
+                <NoteTrash
+                    blocks={note.trash ?? []}
+                    confirmDeletions={confirmDeletions}
+                    onRestore={onRestoreTrashedBlock}
+                    onDelete={onDeleteTrashedBlock}
+                    onEmpty={() => onDeleteTrashedBlock()}
+                    onClose={onTrashToggle}
                 />
             )}
         </div>

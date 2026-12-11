@@ -212,6 +212,11 @@ $block-edge: 15px;
             border-top: var(--sep-width) solid var(--sep-color, var(--text-primary));
         }
 
+        // Only space, the line is not drawn
+        &--blank {
+            height: 1.5em;
+        }
+
         &--dashed {
             border-top: var(--sep-width) dashed var(--sep-color, var(--text-primary));
         }

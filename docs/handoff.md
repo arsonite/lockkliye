@@ -130,3 +130,12 @@
     - `@teatype/sync` `useSync` has a `consistency` option and returns `outOfSync`. Every 10 s while visible, and on focus, visible and online, it lists ids and revs of the given collections (`fields: ['rev']`) and compares them with `meta.synced`. On a mismatch it runs a full `sync(true)` and `outOfSync` is true meanwhile. A note changes its rev with every block or word change, so this covers the content. Rows that a sync cannot take over do not loop (`handledSignature`).
     - `NotesApp` shows `.sync-block` (blur, "Syncing") while `store.outOfSync` and sets `inert` on the app. Offline does not block.
     - Checked in Chromium against a mocked HSDB: overlay appears and clears after a change of rev on the server, not with the developer toggle off, folder state is not written when off. Safari is untested.
+
+49. (2026-12-10) Trash for folders and blocks, paste menu item, sync priority, closed folders, blank separator, reset per settings page.
+    - Folder trash: `iFolder.trashedAt`, new optional `Folder.trashed_ms` column (backend restart, no migration). `deleteFolder` trashes the folder, its subfolders and its notes with one shared timestamp; `restoreFolder` restores the entries with that timestamp (parent goes to the root if it is gone), `deleteFolderPermanently` and `emptyTrash` remove them. The folder delete modal is gone, the sidebar trash lists folders (root of a trashed subtree only) and the purge after 30 days covers them.
+    - Note trash: `iNote.trash` holds deleted blocks of any kind (blank ones are not kept), synced in the block collection at position offset `TRASH_OFFSET` (2M, workspace 1M). `NoteTrash.tsx` is the panel (Ctrl+Alt+T, button with badge on the second taskbar), exclusive with the workspace, restore puts the block at the end of the note. Blocks no longer ask for confirmation on delete; permanent delete from the note trash and everything else still follow `confirmDeletions`.
+    - Paste block item at the end of the empty-space insert popover (`pasteBlock(noteId, afterBlockId?, atIndex?)`).
+    - Sync check: `useSync` skips the "Syncing" overlay and pushes when the client has unsaved changes, so newer local state wins.
+    - With "Remember open folders" off, folders start closed (session map in Sidebar).
+    - New separator style `blank` (empty gap, optional text still shown).
+    - Every settings page with settings (Appearance, Editor, Colors, Developer) ends with a "Reset to default" button (`resetSettings(page)`, confirmation modal). Colors also drops custom colors and gradients from the lists.

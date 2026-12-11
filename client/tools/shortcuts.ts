@@ -58,6 +58,7 @@ const SHORTCUT_KEYS = {
     toggleSidebar: 'Ctrl+L',
     lockAll: 'Ctrl+Shift+L',
     toggleWorkspace: 'Ctrl+Alt+W',
+    toggleTrash: 'Ctrl+Alt+T',
     newBlock: 'Shift+Enter',
 };
 
@@ -93,6 +94,7 @@ const SHORTCUTS = define({
     toggleSidebar: { group: 'General', keys: [SHORTCUT_KEYS.toggleSidebar], label: 'Collapse or expand the sidebar' },
     lockAll: { group: 'General', keys: [SHORTCUT_KEYS.lockAll], label: 'Lock all notes' },
     toggleWorkspace: { group: 'General', keys: [SHORTCUT_KEYS.toggleWorkspace], label: 'Open or close the workspace' },
+    toggleTrash: { group: 'General', keys: [SHORTCUT_KEYS.toggleTrash], label: 'Open or close the trash of the note' },
 
     newBlock: { group: 'Blocks', keys: [SHORTCUT_KEYS.newBlock], label: 'New block below' },
 });

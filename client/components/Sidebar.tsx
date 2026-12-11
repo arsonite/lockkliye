@@ -57,6 +57,7 @@ const ROOT_SORT_KEY = 'lockkliye-root-sort';
 interface iSidebarProps {
     notes: iNote[];
     trashedNotes: iNote[]; // Deleted notes, kept for a while
+    trashedFolders: iFolder[]; // The same for folders, the notes in them are restored with them
     folders: iFolder[];
     activeNoteId: string | null;
     expanded: boolean;
@@ -83,7 +84,9 @@ interface iSidebarProps {
     onMoveNote: (noteId: string, folderId: string | null) => void;
     onCreateFolder: (name: string, parentId: string | null, isTemplate?: boolean) => void;
     onUpdateFolder: (folderId: string, updates: Partial<iFolder>) => void;
-    onDeleteFolder: (folderId: string) => void;
+    onDeleteFolder: (folderId: string) => void; // Moves the folder to the trash
+    onRestoreFolder: (folderId: string) => void;
+    onDeleteFolderPermanently: (folderId: string) => void;
     onOpenSettings: () => void;
     rememberFolderStates: boolean; // Folders stay open or closed (saved with the folder), otherwise only until a reload
     onCloseSettings: () => void;
@@ -123,6 +126,7 @@ const byName = (a: iFolder, b: iFolder) => a.name.localeCompare(b.name);
 export const Sidebar = ({
     notes: allNotes,
     trashedNotes,
+    trashedFolders,
     folders: allFolders,
     activeNoteId,
     expanded,
@@ -150,6 +154,8 @@ export const Sidebar = ({
     onCreateFolder,
     onUpdateFolder,
     onDeleteFolder,
+    onRestoreFolder,
+    onDeleteFolderPermanently,
     onOpenSettings,
     rememberFolderStates,
     onCloseSettings,
@@ -170,7 +176,7 @@ export const Sidebar = ({
     // The trashed note that is deleted for good once confirmed, or all of them
     const [deleteNoteId, setDeleteNoteId] = useState<string | null>(null);
     const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
-    const [deleteFolderId, setDeleteFolderId] = useState<string | null>(null);
+    const [deleteTrashedFolderId, setDeleteTrashedFolderId] = useState<string | null>(null);
     const [folderForm, setFolderForm] = useState<iFolderForm | null>(null);
     const [moveNoteId, setMoveNoteId] = useState<string | null>(null);
     const [moveTarget, setMoveTarget] = useState('');
@@ -282,12 +288,12 @@ export const Sidebar = ({
     };
 
     // Whether a folder is open is kept with the folder, so it is synced and every browser shows the same
-    // Not remembered, the state of a folder is only kept here and starts open
+    // Not remembered, the state of a folder is only kept here and starts closed
     const [sessionCollapsed, setSessionCollapsed] = useState<Record<string, boolean>>({});
     const isCollapsed = (folderId: string) =>
         rememberFolderStates
             ? !!allFolders.find((folder) => folder.id === folderId)?.collapsed
-            : !!sessionCollapsed[folderId];
+            : sessionCollapsed[folderId] ?? true;
     const setCollapsed = (folderId: string, collapsed: boolean) =>
         rememberFolderStates
             ? onUpdateFolder(folderId, { collapsed })
@@ -320,14 +326,23 @@ export const Sidebar = ({
 
     // No right-click on a touch screen: holding a row (or the empty list) opens the same menu
     const longPress = useLongPress(({ x, y }) => {
-        const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-note-id], [data-folder-id]');
+        const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-note-id], [data-folder-id], [data-trash-folder-id]');
         const note = allNotes.find((candidate) => candidate.id === row?.dataset.noteId);
         const trashed = trashedNotes.find((candidate) => candidate.id === row?.dataset.noteId);
         const folder = folders.find((candidate) => candidate.id === row?.dataset.folderId);
+        const trashedFolder = trashedFolders.find((candidate) => candidate.id === row?.dataset.trashFolderId);
         setContextMenu({
             x,
             y,
-            items: note ? noteMenu(note) : trashed ? trashMenu(trashed) : folder ? folderMenu(folder) : listMenu(),
+            items: note
+                ? noteMenu(note)
+                : trashed
+                  ? trashMenu(trashed)
+                  : trashedFolder
+                    ? trashFolderMenu(trashedFolder)
+                    : folder
+                      ? folderMenu(folder)
+                      : listMenu(),
         });
     });
 
@@ -482,14 +497,8 @@ export const Sidebar = ({
         setSortTarget(null);
     };
 
-    const handleFolderDelete = (folder: iFolder) => {
-        const hasContent = notesIn(folder.id).length > 0 || foldersIn(folder.id).length > 0;
-        if (confirmDeletions && hasContent) {
-            setDeleteFolderId(folder.id);
-        } else {
-            onDeleteFolder(folder.id);
-        }
-    };
+    // A deleted folder can be restored too, only what is deleted from the trash asks first
+    const handleFolderDelete = (folder: iFolder) => onDeleteFolder(folder.id);
 
     // A deleted note can be restored, only what is deleted from the trash asks first
     const handleNoteDelete = (note: iNote) => onDeleteNote(note.id);
@@ -502,7 +511,15 @@ export const Sidebar = ({
         }
     };
 
+    const handlePermanentFolderDelete = (folder: iFolder) =>
+        confirmDeletions ? setDeleteTrashedFolderId(folder.id) : onDeleteFolderPermanently(folder.id);
+
     const handleEmptyTrash = () => (confirmDeletions ? setEmptyTrashOpen(true) : onEmptyTrash());
+
+    const trashFolderMenu = (folder: iFolder): iMenuItem[] => [
+        { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreFolder(folder.id) },
+        { label: 'Delete permanently', icon: <TrashIcon />, danger: true, onClick: () => handlePermanentFolderDelete(folder) },
+    ];
 
     const trashMenu = (note: iNote): iMenuItem[] => [
         { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreNote(note.id) },
@@ -616,6 +633,60 @@ export const Sidebar = ({
         folderNameMatches(folder) ||
         notesIn(folder.id).some(noteMatches) ||
         foldersIn(folder.id).some(folderShown);
+
+    const trashedFolderMatches = (folder: iFolder) => !needle || folderNameMatches(folder);
+
+    const renderTrashedFolder = (folder: iFolder) => {
+        const left = daysLeft(folder);
+        return (
+            <div
+                data-trash-folder-id={folder.id}
+                className='tea-sidebar-item sidebar-row'
+                key={folder.id}
+                role='button'
+                tabIndex={0}
+                onClick={(event) => openMenu(event, trashFolderMenu(folder))}
+                onContextMenu={(event) => openMenu(event, trashFolderMenu(folder))}
+            >
+                <div className='tea-sidebar-item__content'>
+                    <div className='tea-sidebar-item__header'>
+                        <span className='tea-sidebar-item__title'>{folder.name}</span>
+                        <span className='sidebar-row__actions'>
+                            <TeaButton
+                                variant='borderless'
+                                size='xs'
+                                disableRipple
+                                title='Restore the folder with what was in it'
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onRestoreFolder(folder.id);
+                                }}
+                            >
+                                <UndoIcon />
+                            </TeaButton>
+                            <TeaButton
+                                variant='borderless'
+                                theme='danger'
+                                size='xs'
+                                disableRipple
+                                title='Delete permanently'
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    handlePermanentFolderDelete(folder);
+                                }}
+                            >
+                                <XIcon width='1em' height='1em' />
+                            </TeaButton>
+                        </span>
+                    </div>
+                    <div className='tea-sidebar-item__meta'>
+                        <span className='tea-sidebar-item__date'>{`${left} day${left === 1 ? '' : 's'} left`}</span>
+                        <span className='tea-sidebar-item__subtitle'>Folder</span>
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     const renderTrashed = (note: iNote) => {
         const left = daysLeft(note);
@@ -840,10 +911,10 @@ export const Sidebar = ({
         >
             {spaces}
             {space === 'trash' ? (
-                trashedNotes.length === 0 ? (
+                trashedNotes.length + trashedFolders.length === 0 ? (
                     <div id='sidebar-empty'>
                         The trash is empty.
-                        <small className='sidebar-trash-hint'>Deleted notes stay here for {TRASH_DAYS} days.</small>
+                        <small className='sidebar-trash-hint'>Deleted notes and folders stay here for {TRASH_DAYS} days.</small>
                     </div>
                 ) : (
                     <>
@@ -859,8 +930,11 @@ export const Sidebar = ({
                                 Empty trash
                             </TeaButton>
                         </div>
+                        {trashedFolders.filter(trashedFolderMatches).map(renderTrashedFolder)}
                         {trashedNotes.filter(noteMatches).map(renderTrashed)}
-                        {needle && !trashedNotes.some(noteMatches) && <div id='sidebar-empty'>Nothing found.</div>}
+                        {needle && !trashedNotes.some(noteMatches) && !trashedFolders.some(trashedFolderMatches) && (
+                            <div id='sidebar-empty'>Nothing found.</div>
+                        )}
                     </>
                 )
             ) : listed.length === 0 && folders.length === 0 ? (
@@ -934,7 +1008,7 @@ export const Sidebar = ({
                 icon={<TrashIcon />}
                 onClick={openTrash}
             >
-                {trashedNotes.length > 0 ? `Trash (${trashedNotes.length})` : 'Trash'}
+                {trashedNotes.length + trashedFolders.length > 0 ? `Trash (${trashedNotes.length + trashedFolders.length})` : 'Trash'}
             </TeaButton>
 
             <TeaButton
@@ -974,11 +1048,6 @@ export const Sidebar = ({
         </>
     );
 
-    const deleteFolderName = folders.find((f) => f.id === deleteFolderId)?.name;
-    const deleteCounts = {
-        notes: deleteFolderId ? countNotes(deleteFolderId) : 0,
-        folders: deleteFolderId ? descendantIds(folders, deleteFolderId).size : 0,
-    };
     const moveNote = listed.find((n) => n.id === moveNoteId);
 
     return (
@@ -1204,21 +1273,17 @@ export const Sidebar = ({
                 </div>
             </TeaModal>
 
-            {/* Delete Folder Confirmation Modal */}
+            {/* Delete a Trashed Folder for Good */}
             <TeaModal
                 footer={
                     <>
-                        <TeaButton
-                            onClick={() => setDeleteFolderId(null)}
-                        >
-                            Cancel
-                        </TeaButton>
+                        <TeaButton onClick={() => setDeleteTrashedFolderId(null)}>Cancel</TeaButton>
                         <TeaButton
                             theme='danger'
                             onClick={() => {
-                                if (deleteFolderId) {
-                                    onDeleteFolder(deleteFolderId);
-                                    setDeleteFolderId(null);
+                                if (deleteTrashedFolderId) {
+                                    onDeleteFolderPermanently(deleteTrashedFolderId);
+                                    setDeleteTrashedFolderId(null);
                                 }
                             }}
                         >
@@ -1226,14 +1291,14 @@ export const Sidebar = ({
                         </TeaButton>
                     </>
                 }
-                isOpen={deleteFolderId !== null}
+                isOpen={deleteTrashedFolderId !== null}
                 size='sm'
-                title='Delete Folder'
-                onClose={() => setDeleteFolderId(null)}
+                title='Delete Permanently'
+                onClose={() => setDeleteTrashedFolderId(null)}
             >
                 <p>
-                    Delete the folder "{deleteFolderName}" with its {deleteCounts.folders} subfolder(s)? Its{' '}
-                    {deleteCounts.notes} note(s) go to the trash.
+                    Delete "{trashedFolders.find((f) => f.id === deleteTrashedFolderId)?.name || 'this folder'}" with everything in it for good? This
+                    cannot be undone.
                 </p>
             </TeaModal>
 
@@ -1289,7 +1354,7 @@ export const Sidebar = ({
                 title='Empty Trash'
                 onClose={() => setEmptyTrashOpen(false)}
             >
-                <p>Delete the {trashedNotes.length} note(s) in the trash for good? This cannot be undone.</p>
+                <p>Delete the {trashedNotes.length} note(s) and {trashedFolders.length} folder(s) in the trash for good? This cannot be undone.</p>
             </TeaModal>
         </>
     );

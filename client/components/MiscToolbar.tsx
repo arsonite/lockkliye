@@ -15,7 +15,7 @@
 
 // TeaType
 import { TeaButton } from '@teatype/components';
-import { BookmarkIcon, LockIcon, UnlockIcon, WorkspaceIcon } from '@teatype/icons';
+import { BookmarkIcon, LockIcon, TrashIcon, UnlockIcon, WorkspaceIcon } from '@teatype/icons';
 
 // Hooks
 import useHeldModifiers from '@/hooks/useHeldModifiers';
@@ -35,6 +35,9 @@ interface iMiscToolbarProps {
     workspaceOpen?: boolean;
     workspaceCount?: number; // The blocks in the workspace, shown on its button
     onWorkspaceToggle?: () => void; // No button for the workspace where there is none to open
+    trashOpen?: boolean;
+    trashCount?: number; // The blocks deleted from the note, shown on the button of its trash
+    onTrashToggle?: () => void;
 }
 
 // The second bar, next to the one for formatting: things that are not about the text, like locking the notes or the workspace
@@ -47,10 +50,13 @@ const MiscToolbar: React.FC<iMiscToolbarProps> = ({
     onToggleAnchor,
     workspaceOpen, workspaceCount = 0,
     onWorkspaceToggle,
+    trashOpen, trashCount = 0,
+    onTrashToggle,
 }) => {
     const heldModifiers = useHeldModifiers();
     const hinted = heldModifiers === shortcutBase('lockAll').toLowerCase();
     const workspaceHinted = heldModifiers === shortcutBase('toggleWorkspace').toLowerCase();
+    const trashHinted = heldModifiers === shortcutBase('toggleTrash').toLowerCase();
 
     return (
         <div className='floating-toolbar floating-toolbar--misc'>
@@ -123,6 +129,25 @@ const MiscToolbar: React.FC<iMiscToolbarProps> = ({
                             <span className='floating-toolbar__badge'>{workspaceCount > 9 ? '9+' : workspaceCount}</span>
                         )}
                         {workspaceHinted && <span className='floating-toolbar__key'>{shortcutKey('toggleWorkspace')}</span>}
+                    </TeaButton>
+                )}
+                {onTrashToggle && (
+                    <TeaButton
+                        variant='borderless'
+                        size='xs'
+                        iconOnly
+                        disableRipple
+                        active={trashOpen}
+                        className={trashHinted ? 'floating-toolbar__btn--hint' : undefined}
+                        onClick={onTrashToggle}
+                        onMouseDown={(e) => e.preventDefault()}
+                        title={`${trashOpen ? 'Close' : 'Open'} the trash of this note, with the blocks and components deleted from it (${shortcutText('toggleTrash')})${trashCount > 0 ? `, ${trashCount} in it` : ''}`}
+                    >
+                        <TrashIcon />
+                        {trashCount > 0 && (
+                            <span className='floating-toolbar__badge'>{trashCount > 9 ? '9+' : trashCount}</span>
+                        )}
+                        {trashHinted && <span className='floating-toolbar__key'>{shortcutKey('toggleTrash')}</span>}
                     </TeaButton>
                 )}
             </div>

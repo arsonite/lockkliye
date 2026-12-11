@@ -14,20 +14,22 @@
  */
 
 // Types
-import type { iNote } from '@/types';
+import type { iFolder, iNote } from '@/types';
+
+type tTrashable = Pick<iNote | iFolder, 'trashedAt'>;
 
 // Notes stay in the trash this long, then they are deleted for good
 const TRASH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// A restored note keeps trashedAt = 0, so only a set time counts
-const isTrashed = (note: Pick<iNote, 'trashedAt'>): boolean => !!note.trashedAt;
+// A restored note or folder keeps trashedAt = 0, so only a set time counts
+const isTrashed = (note: tTrashable): boolean => !!note.trashedAt;
 
-const isExpired = (note: Pick<iNote, 'trashedAt'>, now: number = Date.now()): boolean =>
+const isExpired = (note: tTrashable, now: number = Date.now()): boolean =>
     isTrashed(note) && now - (note.trashedAt as number) >= TRASH_DAYS * DAY_MS;
 
 // Days until the note is deleted for good, a started day counts
-const daysLeft = (note: Pick<iNote, 'trashedAt'>, now: number = Date.now()): number =>
+const daysLeft = (note: tTrashable, now: number = Date.now()): number =>
     Math.max(0, Math.ceil(((note.trashedAt ?? 0) + TRASH_DAYS * DAY_MS - now) / DAY_MS));
 
 export { TRASH_DAYS, daysLeft, isExpired, isTrashed };

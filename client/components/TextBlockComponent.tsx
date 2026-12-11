@@ -46,7 +46,7 @@ import { BULLETS, DEFAULT_LIST_OPTIONS, NUMBERINGS, bulletLabel, convertListMark
 import useIsMobile from '@teatype/hooks/useIsMobile';
 import useLongPress from '@/hooks/useLongPress';
 import { RichTextEditor } from './RichTextEditor';
-import { TeaButton, TeaModal, TeaPopover } from '@teatype/components';
+import { TeaButton, TeaPopover } from '@teatype/components';
 
 interface iTextBlockComponentProps {
     block: iTextBlock;
@@ -114,10 +114,8 @@ export const TextBlockComponent = ({
     handle,
     onActivate,
     inWorkspace = false,
-    confirmDeletions = true,
     showStyleButton = false,
 }: iTextBlockComponentProps & {
-    confirmDeletions?: boolean;
     showStyleButton?: boolean;
 }) => {
     const [showStyleMenu, setShowStyleMenu] = useState(false);
@@ -135,7 +133,6 @@ export const TextBlockComponent = ({
     const [customColorAlpha, setCustomColorAlpha] = useState(10);
     const [customGradientFrom, setCustomGradientFrom] = useState('#ff0000');
     const [customGradientTo, setCustomGradientTo] = useState('#0000ff');
-    const [showDeleteModal, setShowDeleteModal] = useState(false);
     // Where the right-click on selected text happened, and how to take the text out
     const [selectionMenu, setSelectionMenu] = useState<{
         x: number;
@@ -386,19 +383,8 @@ export const TextBlockComponent = ({
     const gradientActive = (grad: string) =>
         !blockStyle.customColor && !blockStyle.customGradient && !!grad && blockStyle.backgroundGradient === grad;
 
-    // Check if block is empty (no content or just empty words)
-    const isBlockEmpty = () => {
-        return block.words.length === 0 || (block.words.length === 1 && !block.words[0].text.trim());
-    };
-
-    const handleDelete = () => {
-        // Skip confirmation for empty blocks
-        if (confirmDeletions && !isBlockEmpty()) {
-            setShowDeleteModal(true);
-        } else {
-            onDelete(block.id);
-        }
-    };
+    // The block is kept in the trash of the note, so no question is asked
+    const handleDelete = () => onDelete(block.id);
 
     const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const title = e.target.value;
@@ -672,7 +658,11 @@ export const TextBlockComponent = ({
                                         onClick={() => onDataChange?.(block.id, { ...separator, style })}
                                     >
                                         <span className='separator__preview'>
-                                            <SeparatorLine data={{ style, width: separator.width, color: separator.color }} />
+                                            {style === 'blank' ? (
+                                                label
+                                            ) : (
+                                                <SeparatorLine data={{ style, width: separator.width, color: separator.color }} />
+                                            )}
                                         </span>
                                     </TeaButton>
                                 ))}
@@ -1145,34 +1135,6 @@ export const TextBlockComponent = ({
                     ))}
                 </TeaPopover>
             )}
-
-            {/* Delete Confirmation Modal */}
-            <TeaModal
-                isOpen={showDeleteModal}
-                title='Delete Block'
-                onClose={() => setShowDeleteModal(false)}
-                size='sm'
-                footer={
-                    <>
-                        <TeaButton
-                            onClick={() => setShowDeleteModal(false)}
-                        >
-                            Cancel
-                        </TeaButton>
-                        <TeaButton
-                            theme='danger'
-                            onClick={() => {
-                                onDelete(block.id);
-                                setShowDeleteModal(false);
-                            }}
-                        >
-                            Delete
-                        </TeaButton>
-                    </>
-                }
-            >
-                <p>Are you sure you want to delete this block?</p>
-            </TeaModal>
         </>
     );
 };

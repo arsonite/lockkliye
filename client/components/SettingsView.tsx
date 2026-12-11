@@ -26,7 +26,7 @@ import { TeaButton, TeaModal, TeaSettingsPage, type iTeaSettingsCategory, type i
 import PaletteEditor from './PaletteEditor';
 
 // Types
-import type { iAnchorStyle, iListOptions, iPalette, tNumbering, tPaletteKind } from '@/types';
+import type { iAnchorStyle, iListOptions, iPalette, tNumbering, tPaletteKind, tSettingsPage } from '@/types';
 import { MAX_BLOCK_GAP, MIN_BLOCK_GAP } from '@/types';
 
 // Utils
@@ -64,6 +64,7 @@ interface iSettingsViewProps {
     onShowStyleButtonChange: (value: boolean) => void;
     onUse24HourTimeChange: (value: boolean) => void;
     onHideSidebarChange: (value: boolean) => void;
+    onResetSettings: (page: tSettingsPage) => void;
     onRememberFolderStatesChange: (value: boolean) => void;
     onBlockWhenOutOfSyncChange: (value: boolean) => void;
     hasPassword: boolean;
@@ -149,6 +150,7 @@ export const SettingsView = ({
     onShowStyleButtonChange,
     onUse24HourTimeChange,
     onHideSidebarChange,
+    onResetSettings,
     onRememberFolderStatesChange,
     onBlockWhenOutOfSyncChange,
     hasPassword,
@@ -178,6 +180,7 @@ export const SettingsView = ({
     const [showClearDataModal, setShowClearDataModal] = useState(false);
     const [showClearHistoryModal, setShowClearHistoryModal] = useState(false);
     const [showRestoreModal, setShowRestoreModal] = useState(false);
+    const [resetPage, setResetPage] = useState<tSettingsPage | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const importJob = useRef<iImportJob | null>(null);
 
@@ -213,6 +216,19 @@ export const SettingsView = ({
                 />
             ),
         },
+    });
+
+    // The last group of a page that has settings: puts them back to their defaults
+    const resetGroup = (page: tSettingsPage) => ({
+        id: `reset-${page}`,
+        items: [
+            {
+                id: `reset-${page}-button`,
+                label: 'Reset to default',
+                description: 'Puts all settings of this page back to their defaults.',
+                control: { type: 'button' as const, label: 'Reset', onClick: () => setResetPage(page) },
+            },
+        ],
     });
 
     const categories: iTeaSettingsCategory[] = [
@@ -300,6 +316,7 @@ export const SettingsView = ({
                         },
                     ],
                 },
+                resetGroup('appearance'),
             ],
         },
         {
@@ -392,6 +409,7 @@ export const SettingsView = ({
                         },
                     ],
                 },
+                resetGroup('editor'),
             ],
         },
         {
@@ -420,6 +438,7 @@ export const SettingsView = ({
                         paletteItem('gradient', 'Block gradients', 'The Gradient row of the style menu of a block.'),
                     ],
                 },
+                resetGroup('colors'),
             ],
         },
         {
@@ -751,6 +770,7 @@ export const SettingsView = ({
                         },
                     ],
                 },
+                resetGroup('developer'),
             ],
         },
     ];
@@ -804,6 +824,33 @@ export const SettingsView = ({
                 }
             >
                 <p>Are you sure you want to clear all data? This cannot be undone.</p>
+            </TeaModal>
+
+            <TeaModal
+                isOpen={resetPage !== null}
+                title='Reset to Default'
+                onClose={() => setResetPage(null)}
+                size='sm'
+                footer={
+                    <>
+                        <TeaButton onClick={() => setResetPage(null)}>Cancel</TeaButton>
+                        <TeaButton
+                            theme='danger'
+                            onClick={() => {
+                                if (resetPage) onResetSettings(resetPage);
+                                setResetPage(null);
+                                toast.success('Settings reset');
+                            }}
+                        >
+                            Reset
+                        </TeaButton>
+                    </>
+                }
+            >
+                <p>
+                    Put all settings of this page back to their defaults?
+                    {resetPage === 'colors' && ' Colors and gradients that you made are removed from the lists.'}
+                </p>
             </TeaModal>
 
             <TeaModal

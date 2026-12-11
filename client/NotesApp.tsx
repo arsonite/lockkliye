@@ -81,9 +81,20 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     }, [mobile, sheetOpen]);
     // The workspace belongs to the note that is shown, it is closed when another one is opened
     const [workspaceOpen, setWorkspaceOpen] = useState(false);
+    // The trash of the note takes the place of the workspace, only one of them is beside the note
+    const [trashOpen, setTrashOpen] = useState(false);
     useEffect(() => {
         setWorkspaceOpen(false);
+        setTrashOpen(false);
     }, [store.activeNoteId]);
+    const toggleWorkspace = () => {
+        setTrashOpen(false);
+        setWorkspaceOpen((open) => !open);
+    };
+    const toggleTrash = () => {
+        setWorkspaceOpen(false);
+        setTrashOpen((open) => !open);
+    };
     // Hidden, the sidebar comes in by a swipe from the left edge. Hiding it is for phones only.
     const hidden = mobile && hideSidebar;
     useEffect(() => (hidden ? edgeSwipe(() => setSheetOpen(true)) : undefined), [hidden]);
@@ -204,7 +215,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         onToggleSidebar: toggleSidebar,
         onLockAll: store.lockAll,
         onToggleWorkspace: () => {
-            if (store.activeNote && !showSettings && (!isLocked(store.activeNote) || store.unlocked)) setWorkspaceOpen((open) => !open);
+            if (store.activeNote && !showSettings && (!isLocked(store.activeNote) || store.unlocked)) toggleWorkspace();
+        },
+        onToggleTrash: () => {
+            if (store.activeNote && !showSettings && (!isLocked(store.activeNote) || store.unlocked)) toggleTrash();
         },
         onColorIndex: (index) => {
             const color = enabledOf('text', store.palette)[index];
@@ -279,6 +293,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     const handleBlockToWorkspace = (blockId: string, index?: number) => {
         if (store.activeNoteId) {
             store.moveToWorkspace(store.activeNoteId, blockId, index);
+            setTrashOpen(false);
             setWorkspaceOpen(true);
         }
     };
@@ -343,6 +358,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         if (store.activeNoteId) store.pasteBlock(store.activeNoteId, afterBlockId);
     };
 
+    const handleBlockPasteAt = (index: number) => {
+        if (store.activeNoteId) store.pasteBlock(store.activeNoteId, undefined, index);
+    };
+
     const handleBlockAddWithPreset = (preset: iBlockStyle, afterBlockId?: string) => {
         if (store.activeNoteId) {
             store.addBlockWithPreset(store.activeNoteId, preset, afterBlockId);
@@ -378,6 +397,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             <Sidebar
                 notes={store.notes}
                 trashedNotes={store.trashedNotes}
+                trashedFolders={store.trashedFolders}
                 folders={store.folders}
                 activeNoteId={store.activeNoteId}
                 expanded={sidebarExpanded}
@@ -412,6 +432,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 onCreateFolder={store.createNewFolder}
                 onUpdateFolder={store.updateFolder}
                 onDeleteFolder={store.deleteFolder}
+                onRestoreFolder={store.restoreFolder}
+                onDeleteFolderPermanently={store.deleteFolderPermanently}
                 settingsOpen={showSettings}
                 onOpenSettings={() => {
                     setShowSettings((open) => !open);
@@ -439,6 +461,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onToggleLightMode={store.toggleLightMode}
                         hideSidebar={hideSidebar}
                         onHideSidebarChange={store.setHideSidebar}
+                        onResetSettings={store.resetSettings}
                         rememberFolderStates={!!store.rememberFolderStates}
                         onRememberFolderStatesChange={store.setRememberFolderStates}
                         blockWhenOutOfSync={store.blockWhenOutOfSync !== false}
@@ -517,7 +540,11 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onLockNote={() => handleToggleLock(store.activeNote!.id)}
                         onCreateFromTemplate={() => handleCreateFromTemplate(store.activeNote!.id)}
                         workspaceOpen={workspaceOpen}
-                        onWorkspaceToggle={() => setWorkspaceOpen(!workspaceOpen)}
+                        onWorkspaceToggle={toggleWorkspace}
+                        trashOpen={trashOpen}
+                        onTrashToggle={toggleTrash}
+                        onRestoreTrashedBlock={(blockId) => store.activeNoteId && store.restoreTrashedBlock(store.activeNoteId, blockId)}
+                        onDeleteTrashedBlock={(blockId) => store.activeNoteId && store.deleteTrashedBlock(store.activeNoteId, blockId)}
                         onBlockToWorkspace={handleBlockToWorkspace}
                         onWorkspaceReorder={handleWorkspaceReorder}
                         onBlockFromWorkspace={handleBlockFromWorkspace}
@@ -541,6 +568,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onBlockDuplicate={handleBlockDuplicate}
                         onBlockCopy={handleBlockCopy}
                         onBlockPaste={handleBlockPaste}
+                        onBlockPasteAt={handleBlockPasteAt}
                         canPasteBlock={store.hasCopiedBlock}
                         focusBlockId={store.focusBlockId}
                         onFocusHandled={() => store.setFocusBlockId(null)}

@@ -63,8 +63,9 @@ const memo = <V>(cache: tMemo<V>, key: object, signature: string, make: () => V)
 };
 
 const sameItems = <T>(a: T[], b: T[]): boolean => a.length === b.length && a.every((item, index) => item === b[index]);
-// Blocks of the workspace are numbered from here, the blocks of a note never get this far
+// Blocks of the workspace are numbered from here, the blocks of a note never get this far, and the deleted ones from the next step
 const WORKSPACE_OFFSET = 1_000_000;
+const TRASH_OFFSET = 2_000_000;
 
 const byPosition = <T extends { position: number }>(a: T, b: T): number => a.position - b.position;
 
@@ -89,10 +90,13 @@ const deriveItems = (
     const items: iSyncItems = { folders, notes, settings: [settings], blocks: [], words: [], presets: [], history };
 
     for (const note of notes) {
-        // The workspace goes in the same collection, after a gap in the positions, so no server field is needed
-        const all = [...note.blocks, ...(note.workspace ?? [])];
+        // The workspace and the trash go in the same collection, after a gap in the positions, so no server field is needed
+        const workspace = note.workspace ?? [];
+        const all = [...note.blocks, ...workspace, ...(note.trash ?? [])];
         all.forEach((block, index) => {
-            const position = index < note.blocks.length ? index : WORKSPACE_OFFSET + index - note.blocks.length;
+            const afterBlocks = index - note.blocks.length;
+            const position =
+                afterBlocks < 0 ? index : afterBlocks < workspace.length ? WORKSPACE_OFFSET + afterBlocks : TRASH_OFFSET + afterBlocks - workspace.length;
             items.blocks.push(
                 memo(blockItems, block, `${note.id}:${position}`, () => ({
                     id: block.id,
@@ -144,11 +148,20 @@ const assemble = (
                 return sameItems(original.words, wordsOfBlock) ? original : { ...original, words: wordsOfBlock };
             });
         const blocks = build(items.filter((item) => item.position < WORKSPACE_OFFSET));
-        const workspace = build(items.filter((item) => item.position >= WORKSPACE_OFFSET));
+        const workspace = build(items.filter((item) => item.position >= WORKSPACE_OFFSET && item.position < TRASH_OFFSET));
+        const trash = build(items.filter((item) => item.position >= TRASH_OFFSET));
         const noteBlocks = blocks.length > 0 ? blocks : [createBlock([createWord('')])];
-        const unchanged = sameItems(note.blocks, noteBlocks) && sameItems(note.workspace ?? [], workspace);
+        const unchanged =
+            sameItems(note.blocks, noteBlocks) &&
+            sameItems(note.workspace ?? [], workspace) &&
+            sameItems(note.trash ?? [], trash);
         if (unchanged) return note;
-        return { ...note, blocks: noteBlocks, workspace: workspace.length > 0 ? workspace : undefined };
+        return {
+            ...note,
+            blocks: noteBlocks,
+            workspace: workspace.length > 0 ? workspace : undefined,
+            trash: trash.length > 0 ? trash : undefined,
+        };
     });
 
     // A history entry pulled from the server keeps the note as it was, in the folder the note is in now

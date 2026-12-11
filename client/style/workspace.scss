@@ -93,6 +93,17 @@
         box-sizing: border-box;
     }
 
+    // The trash of the note: the same panel, with a row for every deleted block
+    &--trash {
+        .workspace__list {
+            padding-left: 16px;
+        }
+
+        .workspace__empty {
+            margin-left: 4px;
+        }
+    }
+
     &__ghost {
         position: fixed;
         top: 0;
@@ -112,5 +123,42 @@
             0 12px 40px rgba(0, 0, 0, 0.35),
             0 0 0 2px var(--accent);
         will-change: translate;
+    }
+}
+
+.note-trash {
+    &__item {
+        display: flex;
+        align-items: flex-start;
+        gap: 2px;
+        margin-bottom: 8px;
+        padding: 8px 6px 8px 10px;
+
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+    }
+
+    &__body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    &__kind {
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--text-tertiary);
+    }
+
+    &__text {
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--text-primary);
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
     }
 }

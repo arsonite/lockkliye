@@ -20,10 +20,10 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePersist } from '@teatype/sync';
 
 // Types
-import { iNote, iFolder, tFormatMode, iNotesState, iWord, iTextBlock, iBlockStyle, iAnchorStyle, iHistoryEntry, iListOptions, tBlockData, tBlockKind, tPaletteKind, tPin } from '@/types';
+import { iNote, iFolder, tFormatMode, iNotesState, iWord, iTextBlock, iBlockStyle, iAnchorStyle, iHistoryEntry, iListOptions, tBlockData, tBlockKind, tPaletteKind, tPin, tSettingsPage } from '@/types';
 
 // Util
-import { MAX_BLOCK_GAP, MIN_BLOCK_GAP, createNote, createFolder, createBlock, cloneBlock, createBlockOfKind, createWord, FORMAT_COLORS, exportNotesAsText, exportNotesAsJson, exportSettingsAsJson, importFromJson as parseImportJson } from '@/types';
+import { DEFAULT_BLOCK_GAP, MAX_BLOCK_GAP, MIN_BLOCK_GAP, createNote, createFolder, createBlock, cloneBlock, createBlockOfKind, createWord, isBlockBlank, FORMAT_COLORS, exportNotesAsText, exportNotesAsJson, exportSettingsAsJson, importFromJson as parseImportJson } from '@/types';
 import { descendantIds, repairFolders } from '@/tools/folderTree';
 import { DEFAULT_ACCENT, sanitizeAccent } from '@/tools/accent';
 import { DEFAULT_ANCHOR_STYLE, sanitizeAnchorStyle } from '@/tools/anchorStyle';
@@ -347,10 +347,20 @@ const useNotesStore = (persisted: iPersisted) => {
 
     // The trash is kept apart, the rest of the app only sees the notes that are not in it
     const liveNotes = useMemo(() => state.notes.filter((n: iNote) => !isTrashed(n)), [state.notes]);
-    const trashedNotes = useMemo(
-        () => state.notes.filter(isTrashed).sort((a: iNote, b: iNote) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0)),
-        [state.notes],
-    );
+    const liveFolders = useMemo(() => state.folders.filter((f: iFolder) => !isTrashed(f)), [state.folders]);
+    // What went to the trash together with its folder is listed with the folder, not on its own
+    const trashedFolders = useMemo(() => {
+        const byId = new Map<string, iFolder>(state.folders.map((f: iFolder) => [f.id, f]));
+        return state.folders
+            .filter((f: iFolder) => isTrashed(f) && !(f.parentId && byId.get(f.parentId)?.trashedAt === f.trashedAt))
+            .sort((a: iFolder, b: iFolder) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
+    }, [state.folders]);
+    const trashedNotes = useMemo(() => {
+        const byId = new Map<string, iFolder>(state.folders.map((f: iFolder) => [f.id, f]));
+        return state.notes
+            .filter((n: iNote) => isTrashed(n) && !(n.folderId && byId.get(n.folderId)?.trashedAt === n.trashedAt))
+            .sort((a: iNote, b: iNote) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
+    }, [state.notes, state.folders]);
 
     const activeNote = liveNotes.find((n: iNote) => n.id === state.activeNoteId) || null;
 
@@ -479,7 +489,7 @@ const useNotesStore = (persisted: iPersisted) => {
                     ? {
                           ...n,
                           trashedAt: 0,
-                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId) ? n.folderId : null,
+                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId && !isTrashed(f)) ? n.folderId : null,
                       }
                     : n,
             ),
@@ -492,21 +502,36 @@ const useNotesStore = (persisted: iPersisted) => {
         [removeNotes],
     );
 
+    // The folders in the trash are gone for good with the notes that are in them
+    const removeFolders = useCallback(
+        (ids: Set<string>) =>
+            setState((prev: iNotesState) => ({
+                ...prev,
+                folders: prev.folders.filter((f: iFolder) => !ids.has(f.id)),
+                activeFolderId: prev.activeFolderId && ids.has(prev.activeFolderId) ? null : prev.activeFolderId,
+            })),
+        [],
+    );
+
     const emptyTrash = useCallback(() => {
         const ids = new Set<string>(state.notes.filter(isTrashed).map((n: iNote) => n.id));
         if (ids.size > 0) removeNotes(ids, (notes) => notes.filter((n: iNote) => !ids.has(n.id)));
-    }, [state.notes, removeNotes]);
+        const folderIds = new Set<string>(state.folders.filter(isTrashed).map((f: iFolder) => f.id));
+        if (folderIds.size > 0) removeFolders(folderIds);
+    }, [state.notes, state.folders, removeNotes, removeFolders]);
 
     // What stayed in the trash for too long is deleted, also on a device that was closed for a while
     useEffect(() => {
         const purge = () => {
             const expired = new Set<string>(state.notes.filter((n: iNote) => isExpired(n)).map((n: iNote) => n.id));
             if (expired.size > 0) removeNotes(expired, (notes) => notes.filter((n: iNote) => !expired.has(n.id)));
+            const expiredFolders = new Set<string>(state.folders.filter((f: iFolder) => isExpired(f)).map((f: iFolder) => f.id));
+            if (expiredFolders.size > 0) removeFolders(expiredFolders);
         };
         purge();
         const timer = window.setInterval(purge, 60 * 60 * 1000);
         return () => window.clearInterval(timer);
-    }, [state.notes, removeNotes]);
+    }, [state.notes, state.folders, removeNotes, removeFolders]);
 
     const setActiveNote = useCallback((noteId: string | null) => {
         setState((prev: iNotesState) => ({ ...prev, activeNoteId: noteId }));
@@ -538,24 +563,25 @@ const useNotesStore = (persisted: iPersisted) => {
         });
     }, []);
 
-    // Deleting a folder deletes its subfolders, and the notes in them go to the trash (they leave the folders, which are gone)
+    // Deleting a folder puts it in the trash with its subfolders and the notes in them, all with the same time
     const deleteFolder = useCallback(
         (folderId: string) => {
             const folderIds = descendantIds(state.folders, folderId).add(folderId);
-            const inFolders = state.notes.filter((n: iNote) => n.folderId && folderIds.has(n.folderId));
-            const goneNotes = new Set(inFolders.filter((n: iNote) => !isTrashed(n)).map((n: iNote) => n.id));
+            const goneNotes = new Set(
+                state.notes
+                    .filter((n: iNote) => n.folderId && folderIds.has(n.folderId) && !isTrashed(n))
+                    .map((n: iNote) => n.id),
+            );
             const now = Date.now();
             setState((prev: iNotesState) => {
-                const moved = prev.notes.map((n: iNote) =>
-                    n.folderId && folderIds.has(n.folderId)
-                        ? { ...n, folderId: null, ...(isTrashed(n) ? {} : { trashedAt: now }) }
-                        : n,
-                );
+                const moved = prev.notes.map((n: iNote) => (goneNotes.has(n.id) ? { ...n, trashedAt: now } : n));
                 const notes = stripAnchors(moved, (anchorId) => goneNotes.has(anchorId));
                 const live = notes.filter((n: iNote) => !isTrashed(n));
                 return {
                     ...prev,
-                    folders: prev.folders.filter((f: iFolder) => !folderIds.has(f.id)),
+                    folders: prev.folders.map((f: iFolder) =>
+                        folderIds.has(f.id) && !isTrashed(f) ? { ...f, trashedAt: now } : f,
+                    ),
                     notes,
                     selectedAnchorId:
                         prev.selectedAnchorId && goneNotes.has(prev.selectedAnchorId) ? null : prev.selectedAnchorId,
@@ -571,6 +597,48 @@ const useNotesStore = (persisted: iPersisted) => {
             setRedoStack((prev: iHistoryEntry[]) => prev.filter((entry) => !goneNotes.has(entry.noteId)));
         },
         [state.folders, state.notes],
+    );
+
+    // The folder comes back with what went to the trash with it, in its parent or at the top level when that is gone
+    const restoreFolder = useCallback((folderId: string) => {
+        setState((prev: iNotesState) => {
+            const folder = prev.folders.find((f: iFolder) => f.id === folderId);
+            if (!folder) return prev;
+            const stamp = folder.trashedAt;
+            const restored = new Set<string>(
+                [...descendantIds(prev.folders, folderId), folderId].filter(
+                    (id) => prev.folders.find((f: iFolder) => f.id === id)?.trashedAt === stamp,
+                ),
+            );
+            const parent = prev.folders.find((f: iFolder) => f.id === folder.parentId);
+            return {
+                ...prev,
+                folders: prev.folders.map((f: iFolder) =>
+                    restored.has(f.id)
+                        ? {
+                              ...f,
+                              trashedAt: 0,
+                              ...(f.id === folderId ? { parentId: parent && !isTrashed(parent) ? parent.id : null } : {}),
+                          }
+                        : f,
+                ),
+                notes: prev.notes.map((n: iNote) =>
+                    n.folderId && restored.has(n.folderId) && n.trashedAt === stamp ? { ...n, trashedAt: 0 } : n,
+                ),
+            };
+        });
+    }, []);
+
+    const deleteFolderPermanently = useCallback(
+        (folderId: string) => {
+            const folderIds = descendantIds(state.folders, folderId).add(folderId);
+            const noteIds = new Set<string>(
+                state.notes.filter((n: iNote) => n.folderId && folderIds.has(n.folderId)).map((n: iNote) => n.id),
+            );
+            if (noteIds.size > 0) removeNotes(noteIds, (notes) => notes.filter((n: iNote) => !noteIds.has(n.id)));
+            removeFolders(folderIds);
+        },
+        [state.folders, state.notes, removeNotes, removeFolders],
     );
 
     // Moving a note is not an edit of its text, so it stays out of the undo history
@@ -782,7 +850,7 @@ const useNotesStore = (persisted: iPersisted) => {
     }, [state.notes]);
 
     // The copied block can be pasted as often as wanted, every time as a block of its own
-    const pasteBlock = useCallback((noteId: string, afterBlockId?: string) => {
+    const pasteBlock = useCallback((noteId: string, afterBlockId?: string, atIndex?: number) => {
         if (!copiedBlock) return;
         saveToHistory(noteId, 'Paste block');
         const copy = cloneBlock(copiedBlock);
@@ -792,7 +860,7 @@ const useNotesStore = (persisted: iPersisted) => {
                 if (note.id !== noteId) return note;
                 const blocks = [...note.blocks];
                 const index = afterBlockId ? blocks.findIndex((block: iTextBlock) => block.id === afterBlockId) : -1;
-                blocks.splice(index < 0 ? blocks.length : index + 1, 0, copy);
+                blocks.splice(atIndex !== undefined ? Math.min(Math.max(atIndex, 0), blocks.length) : index < 0 ? blocks.length : index + 1, 0, copy);
                 return { ...note, blocks, updatedAt: Date.now() };
             }),
         }));
@@ -845,10 +913,53 @@ const useNotesStore = (persisted: iPersisted) => {
                     newBlocks.push(createBlock([createWord('')]));
                 }
                 const workspace = note.workspace?.filter((b: iTextBlock) => b.id !== blockId);
-                return { ...note, blocks: newBlocks, workspace: workspace?.length ? workspace : undefined, updatedAt: Date.now() };
+                // The block can be restored from the trash of the note, unless there was nothing in it
+                const removed = findBlock(note, blockId);
+                const trash = removed && !isBlockBlank(removed) ? [removed, ...(note.trash ?? [])] : note.trash;
+                return {
+                    ...note,
+                    blocks: newBlocks,
+                    workspace: workspace?.length ? workspace : undefined,
+                    ...(trash ? { trash } : {}),
+                    updatedAt: Date.now(),
+                };
             }),
         }));
     }, [saveToHistory]);
+
+    // A block of the trash of the note goes back to the end of the note
+    const restoreTrashedBlock = useCallback((noteId: string, blockId: string) => {
+        saveToHistory(noteId, 'Restore block');
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((note: iNote) => {
+                const block = note.id === noteId ? note.trash?.find((b: iTextBlock) => b.id === blockId) : undefined;
+                if (!block) return note;
+                const trash = note.trash?.filter((b: iTextBlock) => b.id !== blockId);
+                // A note that only has its empty first block gets the block in place of it
+                const onlyBlank = note.blocks.length === 1 && isBlockBlank(note.blocks[0]);
+                return {
+                    ...note,
+                    blocks: onlyBlank ? [block] : [...note.blocks, block],
+                    trash: trash?.length ? trash : undefined,
+                    updatedAt: Date.now(),
+                };
+            }),
+        }));
+        setFocusBlockId(blockId);
+    }, [saveToHistory]);
+
+    // One block of the trash for good, or all of them when no id is given. This is not undone with the history
+    const deleteTrashedBlock = useCallback((noteId: string, blockId?: string) => {
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((note: iNote) => {
+                if (note.id !== noteId || !note.trash) return note;
+                const trash = blockId ? note.trash.filter((b: iTextBlock) => b.id !== blockId) : [];
+                return { ...note, trash: trash.length > 0 ? trash : undefined, updatedAt: Date.now() };
+            }),
+        }));
+    }, []);
 
     const reorderBlocks = useCallback((noteId: string, fromIndex: number, toIndex: number) => {
         if (fromIndex === toIndex) return;
@@ -1358,6 +1469,38 @@ const useNotesStore = (persisted: iPersisted) => {
         setState((prev: iNotesState) => ({ ...prev, blockWhenOutOfSync: value }));
     }, []);
 
+    // Puts the settings of one page of the settings view back to their defaults
+    const resetSettings = useCallback((page: tSettingsPage) => {
+        setState((prev: iNotesState) => {
+            switch (page) {
+                case 'appearance':
+                    return {
+                        ...prev,
+                        lightMode: true,
+                        accentColor: DEFAULT_ACCENT,
+                        use24HourTime: true,
+                        editorWidth: 70,
+                        blockGap: DEFAULT_BLOCK_GAP,
+                        hideSidebar: false,
+                        rememberFolderStates: false,
+                    };
+                case 'editor':
+                    return {
+                        ...prev,
+                        showBlockBorders: true,
+                        showStyleButton: false,
+                        confirmDeletions: true,
+                        listOptions: DEFAULT_LIST_OPTIONS,
+                        anchorStyle: DEFAULT_ANCHOR_STYLE,
+                    };
+                case 'colors':
+                    return { ...prev, palette: defaultPalette() };
+                case 'developer':
+                    return { ...prev, blockWhenOutOfSync: true };
+            }
+        });
+    }, []);
+
     const setAccentColor = useCallback((value: string) => {
         setState((prev: iNotesState) => ({ ...prev, accentColor: sanitizeAccent(value) }));
     }, []);
@@ -1468,8 +1611,10 @@ const useNotesStore = (persisted: iPersisted) => {
     return {
         // State
         ...state,
+        folders: liveFolders,
         notes: liveNotes,
         trashedNotes,
+        trashedFolders,
         activeNote,
         canUndo,
         canRedo,
@@ -1493,6 +1638,8 @@ const useNotesStore = (persisted: iPersisted) => {
         createNewFolder,
         updateFolder,
         deleteFolder,
+        restoreFolder,
+        deleteFolderPermanently,
         moveNote,
         setNotePin,
         orderNotes,
@@ -1536,6 +1683,8 @@ const useNotesStore = (persisted: iPersisted) => {
         updateBlock,
         updateBlockStyle,
         deleteBlock,
+        restoreTrashedBlock,
+        deleteTrashedBlock,
         reorderBlocks,
         setBlockWords,
         insertBlock,
@@ -1568,6 +1717,7 @@ const useNotesStore = (persisted: iPersisted) => {
         setShowBlockBorders,
         setShowStyleButton,
         setHideSidebar,
+        resetSettings,
         setRememberFolderStates,
         setBlockWhenOutOfSync,
         setAccentColor,

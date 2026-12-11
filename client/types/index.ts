@@ -104,7 +104,7 @@ interface iTableData {
 }
 
 // How the line of a separator looks
-type tSeparatorStyle = 'solid' | 'dashed' | 'dotted' | 'double' | 'fade' | 'dots' | 'stars' | 'wave';
+type tSeparatorStyle = 'solid' | 'dashed' | 'dotted' | 'double' | 'fade' | 'dots' | 'stars' | 'wave' | 'blank';
 
 const SEPARATOR_STYLES: [tSeparatorStyle, string][] = [
     ['solid', 'Line'],
@@ -115,6 +115,7 @@ const SEPARATOR_STYLES: [tSeparatorStyle, string][] = [
     ['wave', 'Wave'],
     ['dots', 'Dots'],
     ['stars', 'Stars'],
+    ['blank', 'Empty'],
 ];
 
 // The thickness of the line in px (the size of the signs of dots and stars follows it), and what it is without a choice
@@ -129,6 +130,7 @@ const SEPARATOR_WIDTHS: Record<tSeparatorStyle, number> = {
     wave: 1.5,
     dots: 3,
     stars: 3,
+    blank: 1,
 };
 
 // The sizes of the text, the same ones as for the words
@@ -200,6 +202,7 @@ interface iNote {
     isAnchor?: boolean; // Words of other notes can be anchored to this note
     isTemplate?: boolean; // Listed in the templates, apart from the notes. False: it was one and is a note again (see locked)
     workspace?: iTextBlock[]; // Blocks set aside in the workspace beside the note: comments, drafts, unfinished text
+    trash?: iTextBlock[]; // Blocks that were deleted from the note, until they are restored or deleted for good
     trashedAt?: number; // When it went to the trash. 0: it was restored (the server only changes what it is sent)
     locked?: boolean; // Needs the password to be read. False: the lock was taken off (the server only changes what it is sent)
 }
@@ -220,6 +223,7 @@ interface iFolder {
     sort?: tSortMode; // Edited if not set
     isTemplate?: boolean; // A folder of the templates, note folders and template folders are listed apart
     collapsed?: boolean; // Closed in the sidebar, open if not set
+    trashedAt?: number; // When it went to the trash, with the folders below and the notes in it (the same time). 0: restored
 }
 
 // History entry for undo/redo functionality
@@ -296,6 +300,9 @@ const DEFAULT_BORDER_GAP = 4;
 
 // Space between two blocks in px, and what the setting can make of it
 const DEFAULT_BLOCK_GAP = 7;
+
+// The pages of the settings view that have settings of their own
+type tSettingsPage = 'appearance' | 'editor' | 'colors' | 'developer';
 const MIN_BLOCK_GAP = 0;
 const MAX_BLOCK_GAP = 40;
 
@@ -358,6 +365,14 @@ const blockText = (block: iTextBlock): string => {
     }
     if (block.kind === 'separator') return '---';
     return block.words.map((word) => word.text).join(' ');
+};
+
+// A block without anything in it, deleting it needs no trash. A separator has no text but is a choice, it is never blank
+const isBlockBlank = (block: iTextBlock): boolean => {
+    if (block.kind === 'separator') return false;
+    if (block.kind === 'checklist') return (block.data as iChecklistData).items.every((item) => !item.text.trim());
+    if (block.kind === 'table') return (block.data as iTableData).rows.every((row) => row.every((cell) => !cell.trim()));
+    return block.words.every((word) => !word.text.trim());
 };
 
 /**
@@ -562,6 +577,7 @@ export type {
     iNote,
     iLockSetup,
     iNotesState,
+    tSettingsPage,
     iPalette,
     iPaletteSlot,
     iTextBlock,
@@ -584,6 +600,7 @@ export {
     HYPERLINKS_ENABLED,
 
     blockText,
+    isBlockBlank,
     createBlock,
     cloneBlock,
     createBlockOfKind,

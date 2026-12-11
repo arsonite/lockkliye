@@ -171,6 +171,7 @@ const folderCollection: iCollection<iFolder> = {
         ...(folder.isTemplate === undefined ? {} : { is_template: folder.isTemplate }),
         // Only once a folder was closed, the others keep their hash
         ...(folder.collapsed === undefined ? {} : { collapsed: folder.collapsed }),
+        ...(folder.trashedAt === undefined ? {} : { trashed_ms: folder.trashedAt }),
     }),
     fromRow: (row, key) => ({
         id: key,
@@ -181,6 +182,7 @@ const folderCollection: iCollection<iFolder> = {
         sort: (text(row.sort_mode) || undefined) as iFolder['sort'],
         isTemplate: typeof row.is_template === 'boolean' ? row.is_template : undefined,
         collapsed: typeof row.collapsed === 'boolean' ? row.collapsed : undefined,
+        trashedAt: typeof row.trashed_ms === 'number' ? row.trashed_ms : undefined,
     }),
     relations: { parent: 'folders' },
 };
@@ -338,6 +340,7 @@ const snapshotOf = (note: iNote): string =>
         title: note.title,
         blocks: note.blocks,
         workspace: note.workspace,
+        trash: note.trash,
         pinned: note.pinned,
         createdAt: note.createdAt,
         updatedAt: note.updatedAt,
