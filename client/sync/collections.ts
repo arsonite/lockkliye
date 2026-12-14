@@ -77,7 +77,6 @@ interface iSettingsItem {
     editorWidth: number;
     confirmDeletions: boolean;
     showBlockBorders: boolean;
-    showStyleButton: boolean;
     hideSidebar?: boolean;
     rememberFolderStates?: boolean;
     blockWhenOutOfSync?: boolean;
@@ -249,7 +248,6 @@ const settingsCollection: iCollection<iSettingsItem> = {
             gradient: settings.palette.gradient,
         }),
         show_block_borders: settings.showBlockBorders,
-        show_style_button: settings.showStyleButton,
         use_24_hour_time: settings.use24HourTime,
         // Only once chosen, so the settings that never were keep their hash. Switching it off sends false
         ...(settings.hideSidebar === undefined ? {} : { hide_sidebar: settings.hideSidebar }),
@@ -264,7 +262,6 @@ const settingsCollection: iCollection<iSettingsItem> = {
         editorWidth: row.editor_width as number,
         confirmDeletions: row.confirm_deletions as boolean,
         showBlockBorders: row.show_block_borders !== false,
-        showStyleButton: row.show_style_button === true,
         hideSidebar: typeof row.hide_sidebar === 'boolean' ? row.hide_sidebar : undefined,
         rememberFolderStates: typeof row.remember_folder_states === 'boolean' ? row.remember_folder_states : undefined,
         blockWhenOutOfSync: typeof row.block_when_out_of_sync === 'boolean' ? row.block_when_out_of_sync : undefined,

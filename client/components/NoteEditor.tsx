@@ -84,7 +84,6 @@ interface iNoteEditorProps {
     canRedo: boolean;
     confirmDeletions: boolean;
     showBlockBorders: boolean;
-    showStyleButton: boolean;
     use24HourTime: boolean;
     blockPresets: iBlockStyle[];
     listOptions: iListOptions;
@@ -164,7 +163,6 @@ export const NoteEditor = ({
     canRedo,
     confirmDeletions,
     showBlockBorders,
-    showStyleButton,
     use24HourTime,
     blockPresets,
     listOptions,
@@ -609,7 +607,6 @@ export const NoteEditor = ({
                     formatMode={formatMode}
                     selectedColor={selectedColor}
                     palette={palette}
-                    showStyleButton={showStyleButton}
                     selectedSize={selectedSize}
                     selectedAnchorId={selectedAnchorId}
                     formatPicks={formatPicks}
@@ -799,7 +796,6 @@ export const NoteEditor = ({
                                                     formatMode={formatMode}
                                                     selectedColor={selectedColor}
                                                     palette={palette}
-                                                    showStyleButton={showStyleButton}
                                                     selectedSize={selectedSize}
                                                     selectedAnchorId={selectedAnchorId}
                                                     formatPicks={formatPicks}

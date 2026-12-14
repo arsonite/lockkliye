@@ -461,7 +461,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         editorWidth={store.editorWidth}
                         confirmDeletions={store.confirmDeletions}
                         showBlockBorders={store.showBlockBorders}
-                        showStyleButton={store.showStyleButton}
                         use24HourTime={store.use24HourTime}
                         palette={store.palette}
                         onToggleLightMode={store.toggleLightMode}
@@ -481,7 +480,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onBlockGapChange={store.setBlockGap}
                         onConfirmDeletionsChange={store.setConfirmDeletions}
                         onShowBlockBordersChange={store.setShowBlockBorders}
-                        onShowStyleButtonChange={store.setShowStyleButton}
                         onUse24HourTimeChange={store.setUse24HourTime}
                         hasPassword={store.hasPassword}
                         locksOpen={store.unlocked}
@@ -538,7 +536,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         canRedo={store.canRedo}
                         confirmDeletions={store.confirmDeletions}
                         showBlockBorders={store.showBlockBorders}
-                        showStyleButton={store.showStyleButton}
                         use24HourTime={store.use24HourTime}
                         blockPresets={store.blockPresets}
                         locksOpen={store.unlocked}

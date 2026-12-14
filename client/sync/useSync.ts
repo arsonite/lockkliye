@@ -84,7 +84,6 @@ const settingsOf = (state: iNotesState): iSettingsItem => ({
     editorWidth: state.editorWidth,
     confirmDeletions: state.confirmDeletions,
     showBlockBorders: state.showBlockBorders,
-    showStyleButton: state.showStyleButton,
     hideSidebar: state.hideSidebar,
     rememberFolderStates: state.rememberFolderStates,
     blockWhenOutOfSync: state.blockWhenOutOfSync,
@@ -158,7 +157,7 @@ const useSync = ({
     const settings = useMemo(
         () => settingsOf(state),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.showStyleButton, state.hideSidebar, state.rememberFolderStates, state.blockWhenOutOfSync, state.blockGap, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.lockSetup, state.palette],
+        [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.hideSidebar, state.rememberFolderStates, state.blockWhenOutOfSync, state.blockGap, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.lockSetup, state.palette],
     );
     const presets = useMemo(
         () => deriveItems([], [], state.blockPresets, settings, []).presets,

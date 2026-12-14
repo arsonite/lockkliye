@@ -268,7 +268,6 @@ interface iNotesState {
     editorWidth: number; // percentage 50-100
     confirmDeletions: boolean; // Show confirmation dialogs for deletions
     showBlockBorders: boolean; // Outline the block under the mouse
-    showStyleButton: boolean; // Show the block style button next to a block, the style menu always opens with a right-click
     blockGap?: number; // Space between two blocks in px, DEFAULT_BLOCK_GAP when not set
     hideSidebar?: boolean; // On a phone the sidebar only comes in by a swipe from the left edge
     rememberFolderStates?: boolean; // Whether folders stay open or closed (saved and synced), off by default
@@ -445,7 +444,6 @@ interface iSettingsExportData {
         editorWidth: number;
         confirmDeletions: boolean;
         showBlockBorders?: boolean;
-        showStyleButton?: boolean;
         use24HourTime?: boolean;
         accentColor?: string;
         listOptions?: iListOptions;
@@ -474,7 +472,6 @@ const exportSettingsAsJson = (
         editorWidth: number;
         confirmDeletions: boolean;
         showBlockBorders?: boolean;
-        showStyleButton?: boolean;
         use24HourTime?: boolean;
         accentColor?: string;
         listOptions?: iListOptions;
@@ -509,7 +506,6 @@ const importFromJson = (jsonString: string): {
         editorWidth?: number;
         confirmDeletions?: boolean;
         showBlockBorders?: boolean;
-        showStyleButton?: boolean;
         use24HourTime?: boolean;
         accentColor?: string;
         listOptions?: iListOptions;

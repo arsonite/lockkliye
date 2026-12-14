@@ -115,9 +115,7 @@ export const TextBlockComponent = ({
     handle,
     onActivate,
     inWorkspace = false,
-    showStyleButton = false,
 }: iTextBlockComponentProps & {
-    showStyleButton?: boolean;
 }) => {
     const [showStyleMenu, setShowStyleMenu] = useState(false);
     // Where a right-click opened the menu, null when the button did (the middle of the screen on a phone)
@@ -573,7 +571,7 @@ export const TextBlockComponent = ({
                 )}
 
                 <div className='text-block__controls'>
-                    {(showStyleButton || mobile || isSeparator) && !inWorkspace && (
+                    {(mobile || isSeparator) && !inWorkspace && (
                         <TeaButton
                             size='small'
                             disableRipple
@@ -606,7 +604,7 @@ export const TextBlockComponent = ({
                             >
                                 <AddBelowIcon />
                             </TeaButton>
-                            {onDuplicate && (
+                            {mobile && onDuplicate && (
                                 <TeaButton
                                     size='small'
                                     disableRipple

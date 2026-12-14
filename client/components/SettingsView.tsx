@@ -44,7 +44,6 @@ interface iSettingsViewProps {
     blockGap: number;
     confirmDeletions: boolean;
     showBlockBorders: boolean;
-    showStyleButton: boolean;
     use24HourTime: boolean;
     hideSidebar: boolean;
     rememberFolderStates: boolean;
@@ -61,7 +60,6 @@ interface iSettingsViewProps {
     onBlockGapChange: (gap: number) => void;
     onConfirmDeletionsChange: (value: boolean) => void;
     onShowBlockBordersChange: (value: boolean) => void;
-    onShowStyleButtonChange: (value: boolean) => void;
     onUse24HourTimeChange: (value: boolean) => void;
     onHideSidebarChange: (value: boolean) => void;
     onResetSettings: (page: tSettingsPage) => void;
@@ -130,7 +128,6 @@ export const SettingsView = ({
     blockGap,
     confirmDeletions,
     showBlockBorders,
-    showStyleButton,
     use24HourTime,
     hideSidebar,
     rememberFolderStates,
@@ -147,7 +144,6 @@ export const SettingsView = ({
     onBlockGapChange,
     onConfirmDeletionsChange,
     onShowBlockBordersChange,
-    onShowStyleButtonChange,
     onUse24HourTimeChange,
     onHideSidebarChange,
     onResetSettings,
@@ -334,13 +330,6 @@ export const SettingsView = ({
                             description:
                                 'Draws a border around the block under the mouse, to see which text belongs together.',
                             control: { type: 'toggle', value: showBlockBorders, onChange: onShowBlockBordersChange },
-                        },
-                        {
-                            id: 'show-style-button',
-                            label: 'Block style button',
-                            description:
-                                'Shows a button next to a block that opens its style menu. The menu always opens with a right-click, or a long press on a touch screen.',
-                            control: { type: 'toggle', value: showStyleButton, onChange: onShowStyleButtonChange },
                         },
                         {
                             id: 'confirm-deletions',

@@ -83,7 +83,6 @@ const getInitialState = (stored?: iNotesState): iNotesState => {
             selectedAnchorId: stored.selectedAnchorId ?? null,
             editorWidth: stored.editorWidth ?? 70,
             showBlockBorders: stored.showBlockBorders ?? true,
-            showStyleButton: stored.showStyleButton ?? false,
             use24HourTime: stored.use24HourTime ?? true,
             accentColor: sanitizeAccent(stored.accentColor),
             listOptions: sanitizeListOptions(stored.listOptions),
@@ -109,7 +108,6 @@ const getInitialState = (stored?: iNotesState): iNotesState => {
         editorWidth: 70,
         confirmDeletions: true,
         showBlockBorders: true,
-        showStyleButton: false,
         use24HourTime: true,
         accentColor: DEFAULT_ACCENT,
         listOptions: DEFAULT_LIST_OPTIONS,
@@ -1357,7 +1355,6 @@ const useNotesStore = (persisted: iPersisted) => {
                 editorWidth: state.editorWidth,
                 confirmDeletions: state.confirmDeletions,
                 showBlockBorders: state.showBlockBorders,
-                showStyleButton: state.showStyleButton,
                 use24HourTime: state.use24HourTime,
                 accentColor: state.accentColor,
                 listOptions: state.listOptions,
@@ -1366,7 +1363,7 @@ const useNotesStore = (persisted: iPersisted) => {
             },
             state.blockPresets
         );
-    }, [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.showStyleButton, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.palette, state.blockPresets]);
+    }, [state.lightMode, state.editorWidth, state.confirmDeletions, state.showBlockBorders, state.use24HourTime, state.accentColor, state.listOptions, state.anchorStyle, state.palette, state.blockPresets]);
 
     const importFromJson = useCallback((jsonString: string) => {
         const result = parseImportJson(jsonString);
@@ -1399,7 +1396,6 @@ const useNotesStore = (persisted: iPersisted) => {
                     if (result.settings.editorWidth !== undefined) newState.editorWidth = result.settings.editorWidth;
                     if (result.settings.confirmDeletions !== undefined) newState.confirmDeletions = result.settings.confirmDeletions;
                     if (result.settings.showBlockBorders !== undefined) newState.showBlockBorders = result.settings.showBlockBorders;
-                    if (result.settings.showStyleButton !== undefined) newState.showStyleButton = result.settings.showStyleButton;
                     if (result.settings.use24HourTime !== undefined) newState.use24HourTime = result.settings.use24HourTime;
                     if (result.settings.accentColor !== undefined) newState.accentColor = sanitizeAccent(result.settings.accentColor);
                     if (result.settings.listOptions !== undefined) newState.listOptions = sanitizeListOptions(result.settings.listOptions);
@@ -1464,7 +1460,6 @@ const useNotesStore = (persisted: iPersisted) => {
                 if (result.settings.editorWidth !== undefined) newState.editorWidth = result.settings.editorWidth;
                 if (result.settings.confirmDeletions !== undefined) newState.confirmDeletions = result.settings.confirmDeletions;
                 if (result.settings.showBlockBorders !== undefined) newState.showBlockBorders = result.settings.showBlockBorders;
-                if (result.settings.showStyleButton !== undefined) newState.showStyleButton = result.settings.showStyleButton;
                 if (result.settings.use24HourTime !== undefined) newState.use24HourTime = result.settings.use24HourTime;
                 if (result.settings.accentColor !== undefined) newState.accentColor = sanitizeAccent(result.settings.accentColor);
                 if (result.settings.listOptions !== undefined) newState.listOptions = sanitizeListOptions(result.settings.listOptions);
@@ -1544,7 +1539,6 @@ const useNotesStore = (persisted: iPersisted) => {
                     editorWidth: state.editorWidth,
                     confirmDeletions: state.confirmDeletions,
                     showBlockBorders: state.showBlockBorders,
-                    showStyleButton: state.showStyleButton,
                     use24HourTime: state.use24HourTime,
                     accentColor: state.accentColor,
                     listOptions: state.listOptions,
@@ -1579,7 +1573,6 @@ const useNotesStore = (persisted: iPersisted) => {
                 editorWidth: settings.editorWidth ?? prev.editorWidth,
                 confirmDeletions: settings.confirmDeletions ?? prev.confirmDeletions,
                 showBlockBorders: settings.showBlockBorders ?? prev.showBlockBorders,
-                showStyleButton: settings.showStyleButton ?? prev.showStyleButton,
                 use24HourTime: settings.use24HourTime ?? prev.use24HourTime,
                 accentColor: settings.accentColor !== undefined ? sanitizeAccent(settings.accentColor) : prev.accentColor,
                 listOptions: settings.listOptions !== undefined ? sanitizeListOptions(settings.listOptions) : prev.listOptions,
@@ -1659,9 +1652,6 @@ const useNotesStore = (persisted: iPersisted) => {
         setState((prev: iNotesState) => ({ ...prev, showBlockBorders: value }));
     }, []);
 
-    const setShowStyleButton = useCallback((value: boolean) => {
-        setState((prev: iNotesState) => ({ ...prev, showStyleButton: value }));
-    }, []);
 
     const setBlockGap = useCallback((value: number) => {
         setState((prev: iNotesState) => ({ ...prev, blockGap: Math.max(MIN_BLOCK_GAP, Math.min(MAX_BLOCK_GAP, Math.round(value))) }));
@@ -1698,7 +1688,6 @@ const useNotesStore = (persisted: iPersisted) => {
                     return {
                         ...prev,
                         showBlockBorders: true,
-                        showStyleButton: false,
                         confirmDeletions: true,
                         listOptions: DEFAULT_LIST_OPTIONS,
                         anchorStyle: DEFAULT_ANCHOR_STYLE,
@@ -1933,7 +1922,6 @@ const useNotesStore = (persisted: iPersisted) => {
         // Settings
         setConfirmDeletions,
         setShowBlockBorders,
-        setShowStyleButton,
         setHideSidebar,
         resetSettings,
         setRememberFolderStates,
