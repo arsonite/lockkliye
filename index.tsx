@@ -21,7 +21,7 @@ import ReactDOM from 'react-dom/client';
 import NotesApp from './client/NotesApp';
 
 // Utility
-import { fillScreen, lockGestures, pinViewport } from '@teatype/toolkit/gestures';
+import { lockGestures, pinViewport } from '@teatype/toolkit/gestures';
 
 // Style
 import '@teatype/style/globstyle.scss';
@@ -32,7 +32,6 @@ import '@/style/index.scss';
 lockGestures();
 pinViewport();
 // With the page under the status bar, the body is as high as the screen
-fillScreen();
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>
