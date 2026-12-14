@@ -42,6 +42,9 @@ const MAX_HISTORY_SIZE = 100;
 const COALESCE_MS = 1500;
 const COALESCED = ['Edit text', 'Edit block', 'Update block style', 'Update note'];
 
+// How many of the local states that lost against newer server rows are kept in this browser
+const MAX_CONFLICT_COPIES = 5;
+
 // Which way the sidebar is, is a thing of this browser: it stays in localStorage and is not saved with the data
 const SIDEBAR_KEY = 'lockkliye-sidebar-expanded';
 const readSidebarExpanded = (): boolean => {
@@ -189,12 +192,35 @@ const useNotesStore = (persisted: iPersisted) => {
     const lock = useNoteLock({ state, setState });
     const resetLock = lock.reset;
 
+    // Folders and notes the user deleted for good: only those may be deleted on the server when many are missing at once
+    const deletedByUser = useRef(new Set<string>());
+    const keepBeforeOverwrite = useCallback(
+        (collection: string, items: object[]) => {
+            // A local change lost against a newer server row: the whole local state is kept in this browser, to be recovered
+            const at = Date.now();
+            const key = `conflict-${at}`;
+            console.warn(`Sync: ${items.length} local ${collection} were not sent, newer data is on the server. Kept as ${key}`);
+            void (async () => {
+                try {
+                    const index = (await localStore.read<string[]>('conflicts')) ?? [];
+                    const kept = [...index, key].slice(-MAX_CONFLICT_COPIES);
+                    await localStore.write({ [key]: { at, collection, items, notes: state.notes, folders: state.folders }, conflicts: kept });
+                } catch (error) {
+                    console.error('Sync: the local state could not be kept', error);
+                }
+            })();
+        },
+        [state.notes, state.folders],
+    );
+
     const sync = useSync({
         state,
         history,
         historyLimit: MAX_HISTORY_SIZE,
         freshInstall,
         storedMeta: persisted.sync,
+        isIntentionalDelete: (_collection: string, key: string) => deletedByUser.current.has(key),
+        onConflict: keepBeforeOverwrite,
         setState,
         setHistory,
     });
@@ -453,6 +479,8 @@ const useNotesStore = (persisted: iPersisted) => {
     const removeNotes = useCallback((ids: Set<string>, remove: (notes: iNote[]) => iNote[]) => {
         setState((prev: iNotesState) => {
             const kept = remove(prev.notes);
+            const keptIds = new Set(kept.map((n: iNote) => n.id));
+            prev.notes.forEach((n: iNote) => !keptIds.has(n.id) && deletedByUser.current.add(n.id));
             const notes = stripAnchors(kept, (anchorId) => ids.has(anchorId));
             // The next note is one of the same kind, the sidebar shows templates apart from the notes
             const goneIsTemplate = !!prev.notes.find((n: iNote) => n.id === prev.activeNoteId)?.isTemplate;
@@ -504,12 +532,14 @@ const useNotesStore = (persisted: iPersisted) => {
 
     // The folders in the trash are gone for good with the notes that are in them
     const removeFolders = useCallback(
-        (ids: Set<string>) =>
+        (ids: Set<string>) => {
+            ids.forEach((id) => deletedByUser.current.add(id));
             setState((prev: iNotesState) => ({
                 ...prev,
                 folders: prev.folders.filter((f: iFolder) => !ids.has(f.id)),
                 activeFolderId: prev.activeFolderId && ids.has(prev.activeFolderId) ? null : prev.activeFolderId,
-            })),
+            }));
+        },
         [],
     );
 

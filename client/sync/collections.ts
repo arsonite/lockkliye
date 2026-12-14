@@ -160,6 +160,7 @@ const wordFromRow = (row: tServerRow, key: string): iWord => {
 
 const folderCollection: iCollection<iFolder> = {
     name: 'folders',
+    guard: true,
     api: FolderAPI,
     key: (folder) => folder.id,
     toRow: (folder) => ({
@@ -190,6 +191,7 @@ const folderCollection: iCollection<iFolder> = {
 // Without its blocks
 const noteCollection: iCollection<iNote> = {
     name: 'notes',
+    guard: true,
     api: NoteAPI,
     key: (note) => note.id,
     toRow: (note) => ({

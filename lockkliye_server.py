@@ -10,6 +10,12 @@
 # The above copyright notice and this permission notice shall be included in
 # all copies or substantial portions of the Software.
 
+# Standard imports
+import threading
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
 # Third-party imports
 from teatype.io import env, path
 from teatype.logging import log
@@ -34,10 +40,37 @@ PORT = int(env.get('LOCKKLIYE_PORT', 8765)) # The vite dev server proxies /hsdb 
 # Browser origins that may call the server directly, the browser normally goes through the vite proxy (same origin)
 CORS_ORIGINS = env.get('LOCKKLIYE_CORS_ORIGINS', r'https?://(localhost|127\.0\.0\.1)(:\d+)?')
 
+# Zipped copies of the data (the JSON files of hsdb), so a bad sync of a client can be undone. The server keeps no history
+# of its own. Nothing is deleted here, old copies are left to be cleaned up by hand
+DATA_DIR = Path(env.get('LOCKKLIYE_DATA_DIR', f'/var/lib/hsdb/{DB_NAME}'))
+BACKUP_INTERVAL_SECONDS = int(env.get('LOCKKLIYE_BACKUP_INTERVAL', 6 * 60 * 60)) # Four a day, at least two are wanted
+
+def _backup():
+    source = DATA_DIR / 'indexdb'
+    target = DATA_DIR / 'backups'
+    target.mkdir(parents=True, exist_ok=True)
+    name = f'{DB_NAME}_{datetime.now():%Y-%m-%d_%H-%M-%S}.zip'
+    partial = target / f'{name}.tmp'
+    with zipfile.ZipFile(partial, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for file in sorted(source.rglob('*')):
+            if file.is_file():
+                archive.write(file, file.relative_to(source))
+    partial.rename(target / name)
+    log(f'Backup written: {target / name}')
+
+def _backup_loop():
+    while True:
+        try:
+            _backup()
+        except Exception as error: # A failing backup must never take the server down
+            log(f'Backup failed: {error}')
+        threading.Event().wait(BACKUP_INTERVAL_SECONDS)
+
 if __name__ == '__main__':
     db = hsdb.init(DB_NAME, models=MODELS, port=PORT, cors_origins=CORS_ORIGINS)
     if not db.server:
         raise SystemExit(f'"{DB_NAME}" is already hosted by another process')
 
     log(f'Counts: { {name: db.count(name) for name in db.models} }')
+    threading.Thread(target=_backup_loop, name='backup', daemon=True).start()
     db.server.join() # Blocks until Ctrl+C, the server lives in this process

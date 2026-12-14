@@ -37,6 +37,9 @@ import {
 } from '@/sync/collections';
 import { assemble, deriveItems, type iSyncItems } from '@/sync/tree';
 
+// Tools
+import { isTrashed } from '@/tools/trash';
+
 // Types
 import type { iFolder, iHistoryEntry, iNote, iNotesState } from '@/types';
 
@@ -59,6 +62,8 @@ interface iUseSyncProps {
     historyLimit: number;
     freshInstall: boolean; // The browser had no stored data, so the state is the generated welcome content
     storedMeta?: unknown; // The sync meta of the last session
+    isIntentionalDelete: (collection: string, key: string) => boolean; // Folders and notes the user deleted
+    onConflict: (collection: string, items: object[]) => void; // Local changes that lost against newer server rows
     setState: Dispatch<SetStateAction<iNotesState>>;
     setHistory: Dispatch<SetStateAction<iHistoryEntry[]>>;
 }
@@ -118,9 +123,36 @@ const IDLE_BEFORE_SAVE = 3000;
 const LONGEST_WITHOUT_SAVE = 30_000;
 
 // Syncs the notes: by itself when the editing stopped, or by hand with Ctrl+S
-const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setState, setHistory }: iUseSyncProps) => {
+const useSync = ({
+    state,
+    history,
+    historyLimit,
+    freshInstall,
+    storedMeta,
+    isIntentionalDelete,
+    onConflict,
+    setState,
+    setHistory,
+}: iUseSyncProps) => {
     const latest = useRef({ state, history });
     latest.current = { state, history };
+    const handlers = useRef({ isIntentionalDelete, onConflict });
+    handlers.current = { isIntentionalDelete, onConflict };
+    // Which note a block belongs to, for the change time of blocks and words (they are saved with their note)
+    const noteOfBlock = useRef<{ notes: iNotesState['notes']; map: Map<string, string> } | null>(null);
+    const noteIdOf = (blockId: string): string | undefined => {
+        const { notes } = latest.current.state;
+        if (noteOfBlock.current?.notes !== notes) {
+            const map = new Map<string, string>();
+            for (const note of notes) {
+                for (const block of [...note.blocks, ...(note.workspace ?? []), ...(note.trash ?? [])]) {
+                    map.set(block.id, note.id);
+                }
+            }
+            noteOfBlock.current = { notes, map };
+        }
+        return noteOfBlock.current.map.get(blockId);
+    };
 
     const settings = useMemo(
         () => settingsOf(state),
@@ -164,6 +196,22 @@ const useSync = ({ state, history, historyLimit, freshInstall, storedMeta, setSt
         storedMeta,
         initialSeed: freshInstall ? () => seedOf(latest.current.state) : undefined,
         tracked,
+        changedAtOf: (name, item, stampOf) => {
+            if (name === 'blocks') {
+                return stampOf('notes', (item as iBlockItem).noteId);
+            }
+            if (name === 'words') {
+                const noteId = noteIdOf((item as iWordItem).blockId);
+                return noteId ? stampOf('notes', noteId) : 0;
+            }
+            if (name === 'history') {
+                return stampOf('notes', (item as iHistoryEntry).noteId);
+            }
+            return 0;
+        },
+        isIntentionalDelete: (name, key) => handlers.current.isIntentionalDelete(name, key),
+        isExpendable: (name, item) => (name === 'notes' || name === 'folders') && isTrashed(item as iNote | iFolder),
+        onConflict: (name, items) => handlers.current.onConflict(name, items),
         read: () => {
             const { state: snapshot, history: snapshotHistory } = latest.current;
             const snapshotSettings = settingsOf(snapshot);
