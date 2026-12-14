@@ -45,7 +45,8 @@
 
 body.light-mode .tea-toast-container,
 body.light-mode .tea-modal-overlay,
-body.light-mode .tea-popover {
+body.light-mode .tea-popover,
+body.light-mode .text-block__style-menu {
     @include light-theme-vars;
     --surface-elevated: #fff;
 }

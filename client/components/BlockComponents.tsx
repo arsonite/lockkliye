@@ -127,11 +127,97 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
         () => onChange({ items: [{ ...items[0], text: '', done: false }] }),
     );
 
+    // Several items at once: Shift+Up/Down at the edge of an item, or a drag from one item into another
+    const [range, setRange] = useState<{ anchor: number; head: number } | null>(null);
+    const dragFrom = useRef<number | null>(null);
+    useEffect(() => {
+        const release = () => (dragFrom.current = null);
+        document.addEventListener('mouseup', release);
+        return () => document.removeEventListener('mouseup', release);
+    }, []);
+    useEffect(() => {
+        if (range && Math.max(range.anchor, range.head) >= items.length) setRange(null);
+    }, [range, items.length]);
+    const first = range ? Math.min(range.anchor, range.head) : -1;
+    const last = range ? Math.max(range.anchor, range.head) : -1;
+    const picked = (index: number) => index >= first && index <= last;
+    const pickedText = () => items.slice(first, last + 1).map((item) => item.text).join('\n');
+
+    // The items go, the focus lands on the one before them. The last one left is emptied instead
+    const removeItems = (from: number, to: number) => {
+        const rest = items.filter((_, position) => position < from || position > to);
+        if (rest.length === 0) {
+            focusNext.current = items[0].id;
+            onChange({ items: [{ ...items[0], text: '', done: false }] });
+        } else {
+            focusNext.current = rest[Math.max(0, from - 1)].id;
+            onChange({ items: rest });
+        }
+        setRange(null);
+    };
+
+    const rangeKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+        if (!range) return false;
+        const modifier = event.ctrlKey || event.metaKey;
+        if (['Control', 'Meta', 'Shift', 'Alt'].includes(event.key) || (modifier && ['c', 'x'].includes(event.key.toLowerCase()))) return true;
+        if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+            event.preventDefault();
+            event.stopPropagation();
+            const head = Math.min(items.length - 1, Math.max(0, range.head + (event.key === 'ArrowUp' ? -1 : 1)));
+            setRange({ anchor: range.anchor, head });
+            return true;
+        }
+        if (event.key === 'Backspace' || event.key === 'Delete') {
+            event.preventDefault();
+            event.stopPropagation();
+            removeItems(first, last);
+            return true;
+        }
+        setRange(null);
+        return false;
+    };
+
     return (
-        <div className={`checklist ${all ? 'checklist--all-selected' : ''}`} {...handlers}>
+        <div
+            className={`checklist ${all ? 'checklist--all-selected' : ''}`}
+            {...handlers}
+            onKeyDownCapture={(event) => {
+                if (!rangeKey(event)) handlers.onKeyDownCapture(event);
+            }}
+            onMouseDownCapture={(event) => {
+                handlers.onMouseDownCapture();
+                if (range) setRange(null);
+                dragFrom.current = (event.target as HTMLElement).closest('.checklist__field') ? Number((event.target as HTMLElement).closest<HTMLElement>('.checklist__item')?.dataset.index) : null;
+            }}
+            onCopyCapture={(event) => {
+                if (!range) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.clipboardData.setData('text/plain', pickedText());
+            }}
+            onCutCapture={(event) => {
+                if (!range) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.clipboardData.setData('text/plain', pickedText());
+                removeItems(first, last);
+            }}
+        >
             {items.map((item, index) => (
-                <div key={item.id} className={`checklist__item ${item.done ? 'checklist__item--done' : ''}`}>
-                    <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
+                <div
+                    key={item.id}
+                    data-index={index}
+                    className={`checklist__item ${item.done ? 'checklist__item--done' : ''} ${picked(index) ? 'checklist__item--picked' : ''}`}
+                    onMouseEnter={(event) => {
+                        if (dragFrom.current === null || dragFrom.current === index || event.buttons !== 1) return;
+                        window.getSelection()?.removeAllRanges();
+                        setRange({ anchor: dragFrom.current, head: index });
+                    }}
+                >
+                    {/* Keeps the focus where it is: a tap that blurs the text first moves the layout (keyboard) and misses the box */}
+                    <span className='checklist__box' onMouseDown={(event) => event.preventDefault()}>
+                        <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
+                    </span>
                     {/* The copy of the text gives the field its size: it grows with its text, up to the width of the note, and wraps there */}
                     <div className='checklist__field' data-text={item.text || 'Item'}>
                         <textarea
@@ -160,7 +246,18 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
                                 onChange({ items: next });
                             }}
                             onKeyDown={(event) => {
-                                if (event.key === 'Enter') {
+                                const { selectionStart: from, selectionEnd: to } = event.currentTarget;
+                                const edge = event.key === 'ArrowUp' ? from === 0 && to === 0 : from === item.text.length && to === item.text.length;
+                                if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey && edge && items[index + (event.key === 'ArrowUp' ? -1 : 1)]) {
+                                    // Starts the selection of several items with this one and its neighbour
+                                    event.preventDefault();
+                                    setRange({ anchor: index, head: index + (event.key === 'ArrowUp' ? -1 : 1) });
+                                } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x' && !all && !range && (from === to || (from === 0 && to === item.text.length))) {
+                                    // No part of the text is selected (or all of it): the whole entry is cut, not only its text
+                                    event.preventDefault();
+                                    void navigator.clipboard?.writeText(item.text);
+                                    removeItems(index, index);
+                                } else if (event.key === 'Enter') {
                                     event.preventDefault();
                                     addAfter(index);
                                 } else if (event.key === 'Backspace' && !item.text && items.length > 1) {

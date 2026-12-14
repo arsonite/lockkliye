@@ -61,6 +61,10 @@ interface iRichTextEditorProps {
     onClearFormatMode?: () => void;
 }
 
+const linkTitle = (url: string): string => `${url} (Ctrl+click to open)`;
+const escapeAttribute = (value: string): string =>
+    value.replace(/[&"<>]/g, (char) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[char] as string);
+
 // Link modal state
 interface iLinkModalState {
     currentLink?: string;
@@ -196,8 +200,10 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                     // Update link class
                     if (HYPERLINKS_ENABLED && word.format.link) {
                         span.classList.add('rich-text-editor__linked');
+                        span.title = linkTitle(word.format.link);
                     } else {
                         span.classList.remove('rich-text-editor__linked');
+                        if (!word.format.anchor) span.removeAttribute('title');
                     }
                     span.classList.toggle('rich-text-editor__anchored', !!word.format.anchor);
                 }
@@ -241,6 +247,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
                 const anchorClass = word.format.anchor ? ' rich-text-editor__anchored' : '';
                 const anchorTitle = word.format.anchor ? ' title="Ctrl+click to open the anchor note"' : '';
+                const hyperlinkTitle = HYPERLINKS_ENABLED && word.format.link ? ` title="${escapeAttribute(linkTitle(word.format.link))}"` : '';
 
                 const isDate = findDate(word.text) !== null;
                 const isTime = !isDate && findTime(word.text) !== null;
@@ -249,7 +256,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                     ? ' title="Ctrl+click to open the calendar"'
                     : isTime
                       ? ' title="Ctrl+click to open the clock"'
-                      : anchorTitle;
+                      : hyperlinkTitle || anchorTitle;
 
                 if (styleStr || linkClass || anchorClass || isDate || isTime) {
                     return `<span data-word-id="${word.id}" class="rich-text-editor__word${linkClass}${anchorClass}${dateClass}"${title} style="${styleStr}">${word.text}</span>${space}`;
@@ -976,6 +983,14 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     openLinkForSelectionRef.current = () => {
         const editor = editorRef.current;
         const found = getSelectedWords();
+        // No selection: the link of the word with the caret is edited, if it has one
+        if (editor && !found) {
+            const node = window.getSelection()?.anchorNode;
+            const span = (node instanceof Element ? node : node?.parentElement)?.closest('span[data-word-id]');
+            const index = span && editor.contains(span) ? wordsRef.current.findIndex((w) => w.id === span.getAttribute('data-word-id')) : -1;
+            if (span && index >= 0 && wordsRef.current[index].format.link) openLinkModal([index], span);
+            return;
+        }
         // The ids are only known for the words the editor reported
         if (!editor || !found || found.indices.length === 0 || wordsRef.current.length !== found.words.length) return;
         const ids = found.indices;
@@ -1007,12 +1022,8 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                             e.preventDefault();
                             window.open(word.format.link, '_blank', 'noopener,noreferrer');
                             return;
-                        } else if (!formatMode) {
-                            // Regular click on linked word opens edit modal (only when not in format mode)
-                            e.preventDefault();
-                            openLinkModal([wordsRef.current.findIndex((w) => w.id === wordId)], wordSpan);
-                            return;
                         }
+                        // Else the click only places the caret, Ctrl+K edits the link of the word it is in
                     }
 
                     // Ctrl+click on an anchored word opens its anchor note
@@ -1219,6 +1230,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 position={linkModal.position}
                 onSave={handleLinkSave}
                 onDelete={handleLinkDelete}
+                onOpen={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
                 onClose={handleLinkModalClose}
             />
             {timePicker && (

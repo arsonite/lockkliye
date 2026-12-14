@@ -38,6 +38,7 @@ import { TeaButton, TeaModal, TeaPopover } from '@teatype/components';
 
 // Components
 import FloatingToolbar from './FloatingToolbar';
+import ConflictModal from './ConflictModal';
 import MiscToolbar from './MiscToolbar';
 import NoteTrash from './NoteTrash';
 import Workspace from './Workspace';
@@ -52,6 +53,7 @@ import useKeyboardTop from '@/hooks/useKeyboardTop';
 import useLongPress from '@/hooks/useLongPress';
 import { folderChain } from '@/tools/folderTree';
 import { isLocked } from '@/tools/lock';
+import { noteText, type iConflict } from '@/tools/conflicts';
 import { shortcutText } from '@/tools/shortcuts';
 import useHeldModifiers from '@/hooks/useHeldModifiers';
 
@@ -97,6 +99,8 @@ interface iNoteEditorProps {
     onWorkspaceToggle: () => void;
     trashOpen: boolean;
     onTrashToggle: () => void;
+    conflict?: iConflict; // The version of this note that lost against a newer one
+    onResolveConflict: (keepOther: boolean) => void;
     onRestoreTrashedBlock: (blockId: string) => void;
     onDeleteTrashedBlock: (blockId?: string) => void; // Without an id: all of them
     onBlockToWorkspace: (blockId: string, index?: number) => void;
@@ -171,6 +175,8 @@ export const NoteEditor = ({
     onWorkspaceToggle,
     trashOpen,
     onTrashToggle,
+    conflict,
+    onResolveConflict,
     onRestoreTrashedBlock,
     onDeleteTrashedBlock,
     onBlockToWorkspace,
@@ -217,6 +223,7 @@ export const NoteEditor = ({
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [titleValue, setTitleValue] = useState(note.title);
     const [showHistory, setShowHistory] = useState(false);
+    const [showConflict, setShowConflict] = useState(false);
     const historyRef = useRef<HTMLDivElement>(null);
     const heldModifiers = useHeldModifiers();
     // Holding Ctrl shows the keys that are left of undo and redo, also while a button has nothing to do and is invisible
@@ -667,6 +674,17 @@ export const NoteEditor = ({
                     trashOpen={trashOpen}
                     trashCount={note.trash?.length ?? 0}
                     onTrashToggle={onTrashToggle}
+                    conflictPreview={conflict ? noteText(conflict.note).slice(0, 240) : undefined}
+                    onConflictOpen={conflict ? () => setShowConflict(true) : undefined}
+                />
+                <ConflictModal
+                    conflict={conflict && showConflict ? conflict : null}
+                    current={note}
+                    onResolve={(keepOther) => {
+                        onResolveConflict(keepOther);
+                        setShowConflict(false);
+                    }}
+                    onClose={() => setShowConflict(false)}
                 />
             </div>
 

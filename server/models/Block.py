@@ -21,6 +21,7 @@ from .Note import Note
 class Block(BlockStyleFields):
     content      = HSDBAttribute(str, description='JSON of what a checklist, table or code block holds, left out for text blocks')
     list_options = HSDBAttribute(str, description='JSON of the list rules this block sets differently from the settings, left out if none')
+    deleted_ms   = HSDBAttribute(int, description='When the block went to the trash of its note (ms), 0 once restored. Deleted for good after 30 days')
     kind         = HSDBAttribute(str, description='checklist, table or code, left out for text blocks')
     note         = HSDBRelation.ManyToOne(Note, required=True)
     position     = HSDBAttribute(int, required=True, description='Index of the block within its note')

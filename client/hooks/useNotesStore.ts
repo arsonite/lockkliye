@@ -31,8 +31,10 @@ import { DEFAULT_LIST_OPTIONS, sanitizeListOptions } from '@/tools/lists';
 import { MAX_ENABLED, catalogOf, defaultPalette, sanitizePalette } from '@/tools/palette';
 import { generateRandomFolderTree, generateRandomNote, randomizeDates } from '@/tools/randomGenerator';
 import { isLocked, sanitizeLockSetup } from '@/tools/lock';
-import { isExpired, isTrashed } from '@/tools/trash';
+import { isArchived, isBlockExpired, isExpired, isHidden, isTrashed } from '@/tools/trash';
+import { fallbackNoteId, validActiveNoteId, writeActiveNoteId } from '@/tools/activeNote';
 import { createTutorialNote } from '@/tools/tutorialNote';
+import { isConflict, type iConflict } from '@/tools/conflicts';
 import useSync from '@/sync/useSync';
 import { localStore, type iPersisted } from '@/tools/indexedDB';
 import useNoteLock from '@/hooks/useNoteLock';
@@ -44,6 +46,7 @@ const COALESCED = ['Edit text', 'Edit block', 'Update block style', 'Update note
 
 // How many of the local states that lost against newer server rows are kept in this browser
 const MAX_CONFLICT_COPIES = 5;
+const CONFLICT_NOTES_KEY = 'conflict-notes';
 
 // Which way the sidebar is, is a thing of this browser: it stays in localStorage and is not saved with the data
 const SIDEBAR_KEY = 'lockkliye-sidebar-expanded';
@@ -72,6 +75,7 @@ const getInitialState = (stored?: iNotesState): iNotesState => {
         return {
             ...stored,
             notes: stored.notes,
+            activeNoteId: validActiveNoteId(stored.notes, stored.activeNoteId),
             lockSetup: sanitizeLockSetup(stored.lockSetup),
             sidebarExpanded: readSidebarExpanded(),
             lightMode: readLightMode(stored.lightMode),
@@ -194,8 +198,42 @@ const useNotesStore = (persisted: iPersisted) => {
 
     // Folders and notes the user deleted for good: only those may be deleted on the server when many are missing at once
     const deletedByUser = useRef(new Set<string>());
+    // The version of a note that lost against the server, by note: the user decides which one stays
+    const [conflicts, setConflicts] = useState<Record<string, iConflict>>({});
+    useEffect(() => {
+        void localStore.read<Record<string, iConflict>>(CONFLICT_NOTES_KEY).then((stored) => {
+            if (stored) setConflicts((found) => ({ ...stored, ...found }));
+        });
+    }, []);
+    const storeConflicts = (next: Record<string, iConflict>) => {
+        localStore.write({ [CONFLICT_NOTES_KEY]: next }).catch((error) => console.error('Sync: the conflicts could not be kept', error));
+    };
     const keepBeforeOverwrite = useCallback(
         (collection: string, items: object[]) => {
+            // The notes the lost items belong to
+            const noteIds = new Set<string>();
+            for (const item of items as Record<string, string>[]) {
+                if (collection === 'notes') noteIds.add(item.id);
+                else if (collection === 'blocks') noteIds.add(item.noteId);
+                else if (collection === 'words') {
+                    const owner = state.notes.find((note: iNote) =>
+                        [...note.blocks, ...(note.workspace ?? []), ...(note.trash ?? [])].some((block: iTextBlock) => block.id === item.blockId),
+                    );
+                    if (owner) noteIds.add(owner.id);
+                }
+            }
+            if (noteIds.size > 0) {
+                const found = Date.now();
+                setConflicts((before) => {
+                    const next = { ...before };
+                    for (const id of noteIds) {
+                        const note = state.notes.find((n: iNote) => n.id === id);
+                        if (note && !next[id]) next[id] = { at: found, note };
+                    }
+                    storeConflicts(next);
+                    return next;
+                });
+            }
             // A local change lost against a newer server row: the whole local state is kept in this browser, to be recovered
             const at = Date.now();
             const key = `conflict-${at}`;
@@ -241,6 +279,8 @@ const useNotesStore = (persisted: iPersisted) => {
             // Private mode or a full storage: the page is drawn light first and switches to dark once it is loaded
         }
     }, [state.lightMode]);
+
+    useEffect(() => writeActiveNoteId(state.activeNoteId), [state.activeNoteId]);
 
     // One transaction, so the sync meta never says more than the saved data
     usePersist(localStore, { data: state, history, redo: redoStack, sync: sync.meta });
@@ -372,8 +412,21 @@ const useNotesStore = (persisted: iPersisted) => {
     const redoCount = redoStack.filter((r: iHistoryEntry) => r.noteId === state.activeNoteId).length;
 
     // The trash is kept apart, the rest of the app only sees the notes that are not in it
-    const liveNotes = useMemo(() => state.notes.filter((n: iNote) => !isTrashed(n)), [state.notes]);
-    const liveFolders = useMemo(() => state.folders.filter((f: iFolder) => !isTrashed(f)), [state.folders]);
+    const liveNotes = useMemo(() => state.notes.filter((n: iNote) => !isHidden(n)), [state.notes]);
+    const liveFolders = useMemo(() => state.folders.filter((f: iFolder) => !isHidden(f)), [state.folders]);
+    // The archive is kept apart in the same way, what was archived together with its folder is listed with the folder
+    const archivedFolders = useMemo(() => {
+        const byId = new Map<string, iFolder>(state.folders.map((f: iFolder) => [f.id, f]));
+        return state.folders
+            .filter((f: iFolder) => isArchived(f) && !(f.parentId && byId.get(f.parentId)?.archivedAt === f.archivedAt))
+            .sort((a: iFolder, b: iFolder) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
+    }, [state.folders]);
+    const archivedNotes = useMemo(() => {
+        const byId = new Map<string, iFolder>(state.folders.map((f: iFolder) => [f.id, f]));
+        return state.notes
+            .filter((n: iNote) => isArchived(n) && !(n.folderId && byId.get(n.folderId)?.archivedAt === n.archivedAt))
+            .sort((a: iNote, b: iNote) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
+    }, [state.notes, state.folders]);
     // What went to the trash together with its folder is listed with the folder, not on its own
     const trashedFolders = useMemo(() => {
         const byId = new Map<string, iFolder>(state.folders.map((f: iFolder) => [f.id, f]));
@@ -484,13 +537,12 @@ const useNotesStore = (persisted: iPersisted) => {
             const notes = stripAnchors(kept, (anchorId) => ids.has(anchorId));
             // The next note is one of the same kind, the sidebar shows templates apart from the notes
             const goneIsTemplate = !!prev.notes.find((n: iNote) => n.id === prev.activeNoteId)?.isTemplate;
-            const live = notes.filter((n: iNote) => !isTrashed(n));
-            const next = live.find((n: iNote) => !!n.isTemplate === goneIsTemplate) ?? live[0];
+            const nextId = fallbackNoteId(notes, goneIsTemplate);
             return {
                 ...prev,
                 notes,
                 selectedAnchorId: prev.selectedAnchorId && ids.has(prev.selectedAnchorId) ? null : prev.selectedAnchorId,
-                activeNoteId: prev.activeNoteId && ids.has(prev.activeNoteId) ? (next?.id ?? null) : prev.activeNoteId,
+                activeNoteId: prev.activeNoteId && ids.has(prev.activeNoteId) ? nextId : prev.activeNoteId,
             };
         });
         setHistory((prev: iHistoryEntry[]) => prev.filter((h: iHistoryEntry) => !ids.has(h.noteId)));
@@ -517,7 +569,7 @@ const useNotesStore = (persisted: iPersisted) => {
                     ? {
                           ...n,
                           trashedAt: 0,
-                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId && !isTrashed(f)) ? n.folderId : null,
+                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId && !isHidden(f)) ? n.folderId : null,
                       }
                     : n,
             ),
@@ -549,6 +601,28 @@ const useNotesStore = (persisted: iPersisted) => {
         const folderIds = new Set<string>(state.folders.filter(isTrashed).map((f: iFolder) => f.id));
         if (folderIds.size > 0) removeFolders(folderIds);
     }, [state.notes, state.folders, removeNotes, removeFolders]);
+
+    // The same for the blocks in the trash of a note, the ones deleted before the time was kept start now
+    useEffect(() => {
+        const purgeBlocks = () => {
+            const now = Date.now();
+            const needsWork = (note: iNote) => !!note.trash?.some((block: iTextBlock) => !block.deletedAt || isBlockExpired(block, now));
+            if (!state.notes.some(needsWork)) return;
+            setState((prev: iNotesState) => ({
+                ...prev,
+                notes: prev.notes.map((note: iNote) => {
+                    if (!needsWork(note)) return note;
+                    const trash = (note.trash ?? [])
+                        .filter((block: iTextBlock) => !isBlockExpired(block, now))
+                        .map((block: iTextBlock) => (block.deletedAt ? block : { ...block, deletedAt: now }));
+                    return { ...note, trash: trash.length > 0 ? trash : undefined, updatedAt: now };
+                }),
+            }));
+        };
+        purgeBlocks();
+        const timer = window.setInterval(purgeBlocks, 60 * 60 * 1000);
+        return () => window.clearInterval(timer);
+    }, [state.notes]);
 
     // What stayed in the trash for too long is deleted, also on a device that was closed for a while
     useEffect(() => {
@@ -606,7 +680,6 @@ const useNotesStore = (persisted: iPersisted) => {
             setState((prev: iNotesState) => {
                 const moved = prev.notes.map((n: iNote) => (goneNotes.has(n.id) ? { ...n, trashedAt: now } : n));
                 const notes = stripAnchors(moved, (anchorId) => goneNotes.has(anchorId));
-                const live = notes.filter((n: iNote) => !isTrashed(n));
                 return {
                     ...prev,
                     folders: prev.folders.map((f: iFolder) =>
@@ -617,7 +690,7 @@ const useNotesStore = (persisted: iPersisted) => {
                         prev.selectedAnchorId && goneNotes.has(prev.selectedAnchorId) ? null : prev.selectedAnchorId,
                     activeNoteId:
                         prev.activeNoteId && goneNotes.has(prev.activeNoteId)
-                            ? ((live.find((n: iNote) => !n.isTemplate) ?? live[0])?.id ?? null)
+                            ? fallbackNoteId(notes)
                             : prev.activeNoteId,
                     activeFolderId:
                         prev.activeFolderId && folderIds.has(prev.activeFolderId) ? null : prev.activeFolderId,
@@ -648,12 +721,82 @@ const useNotesStore = (persisted: iPersisted) => {
                         ? {
                               ...f,
                               trashedAt: 0,
-                              ...(f.id === folderId ? { parentId: parent && !isTrashed(parent) ? parent.id : null } : {}),
+                              ...(f.id === folderId ? { parentId: parent && !isHidden(parent) ? parent.id : null } : {}),
                           }
                         : f,
                 ),
                 notes: prev.notes.map((n: iNote) =>
                     n.folderId && restored.has(n.folderId) && n.trashedAt === stamp ? { ...n, trashedAt: 0 } : n,
+                ),
+            };
+        });
+    }, []);
+
+    // Archiving is like deleting, without the end: the note is out of the way until it is restored
+    const archiveNote = useCallback((noteId: string) => {
+        const now = Date.now();
+        setState((prev: iNotesState) => {
+            const notes = prev.notes.map((n: iNote) => (n.id === noteId ? { ...n, archivedAt: now } : n));
+            return {
+                ...prev,
+                notes,
+                activeNoteId: prev.activeNoteId === noteId ? fallbackNoteId(notes, !!prev.notes.find((n: iNote) => n.id === noteId)?.isTemplate) : prev.activeNoteId,
+            };
+        });
+    }, []);
+
+    const restoreArchivedNote = useCallback((noteId: string) => {
+        setState((prev: iNotesState) => ({
+            ...prev,
+            notes: prev.notes.map((n: iNote) =>
+                n.id === noteId
+                    ? {
+                          ...n,
+                          archivedAt: 0,
+                          folderId: n.folderId && prev.folders.some((f: iFolder) => f.id === n.folderId && !isHidden(f)) ? n.folderId : null,
+                      }
+                    : n,
+            ),
+            activeNoteId: noteId,
+        }));
+    }, []);
+
+    // The folder is archived with its subfolders and the notes in them, all with the same time
+    const archiveFolder = useCallback((folderId: string) => {
+        const now = Date.now();
+        setState((prev: iNotesState) => {
+            const folderIds = descendantIds(prev.folders, folderId).add(folderId);
+            const notes = prev.notes.map((n: iNote) => (n.folderId && folderIds.has(n.folderId) && !isHidden(n) ? { ...n, archivedAt: now } : n));
+            return {
+                ...prev,
+                folders: prev.folders.map((f: iFolder) => (folderIds.has(f.id) && !isHidden(f) ? { ...f, archivedAt: now } : f)),
+                notes,
+                activeNoteId: prev.activeNoteId && isHidden(notes.find((n: iNote) => n.id === prev.activeNoteId) ?? {}) ? fallbackNoteId(notes) : prev.activeNoteId,
+                activeFolderId: prev.activeFolderId && folderIds.has(prev.activeFolderId) ? null : prev.activeFolderId,
+            };
+        });
+    }, []);
+
+    const restoreArchivedFolder = useCallback((folderId: string) => {
+        setState((prev: iNotesState) => {
+            const folder = prev.folders.find((f: iFolder) => f.id === folderId);
+            if (!folder) return prev;
+            const stamp = folder.archivedAt;
+            const restored = new Set<string>(
+                [...descendantIds(prev.folders, folderId), folderId].filter(
+                    (id) => prev.folders.find((f: iFolder) => f.id === id)?.archivedAt === stamp,
+                ),
+            );
+            const parent = prev.folders.find((f: iFolder) => f.id === folder.parentId);
+            return {
+                ...prev,
+                folders: prev.folders.map((f: iFolder) =>
+                    restored.has(f.id)
+                        ? { ...f, archivedAt: 0, ...(f.id === folderId ? { parentId: parent && !isHidden(parent) ? parent.id : null } : {}) }
+                        : f,
+                ),
+                notes: prev.notes.map((n: iNote) =>
+                    n.folderId && restored.has(n.folderId) && n.archivedAt === stamp ? { ...n, archivedAt: 0 } : n,
                 ),
             };
         });
@@ -945,7 +1088,7 @@ const useNotesStore = (persisted: iPersisted) => {
                 const workspace = note.workspace?.filter((b: iTextBlock) => b.id !== blockId);
                 // The block can be restored from the trash of the note, unless there was nothing in it
                 const removed = findBlock(note, blockId);
-                const trash = removed && !isBlockBlank(removed) ? [removed, ...(note.trash ?? [])] : note.trash;
+                const trash = removed && !isBlockBlank(removed) ? [{ ...removed, deletedAt: Date.now() }, ...(note.trash ?? [])] : note.trash;
                 return {
                     ...note,
                     blocks: newBlocks,
@@ -970,7 +1113,7 @@ const useNotesStore = (persisted: iPersisted) => {
                 const onlyBlank = note.blocks.length === 1 && isBlockBlank(note.blocks[0]);
                 return {
                     ...note,
-                    blocks: onlyBlank ? [block] : [...note.blocks, block],
+                    blocks: onlyBlank ? [{ ...block, deletedAt: 0 }] : [...note.blocks, { ...block, deletedAt: 0 }],
                     trash: trash?.length ? trash : undefined,
                     updatedAt: Date.now(),
                 };
@@ -990,6 +1133,43 @@ const useNotesStore = (persisted: iPersisted) => {
             }),
         }));
     }, []);
+
+    // Of a conflict only the notes that still exist and still read differently count
+    const openConflicts = useMemo(
+        () =>
+            Object.fromEntries(
+                Object.entries(conflicts).filter(([id, conflict]) => {
+                    const current = state.notes.find((note: iNote) => note.id === id);
+                    return !!current && isConflict(conflict, current);
+                }),
+            ),
+        [conflicts, state.notes],
+    );
+
+    const resolveConflict = useCallback(
+        (noteId: string, keepOther: boolean) => {
+            const conflict = conflicts[noteId];
+            if (conflict && keepOther) {
+                saveToHistory(noteId, 'Keep the other version');
+                // A new change now, so it is the one that wins at the next save
+                setState((prev: iNotesState) => ({
+                    ...prev,
+                    notes: prev.notes.map((note: iNote) =>
+                        note.id === noteId
+                            ? { ...conflict.note, folderId: note.folderId, order: note.order, updatedAt: Date.now() }
+                            : note,
+                    ),
+                }));
+            }
+            setConflicts((before) => {
+                const rest = { ...before };
+                delete rest[noteId];
+                storeConflicts(rest);
+                return rest;
+            });
+        },
+        [conflicts, saveToHistory],
+    );
 
     const reorderBlocks = useCallback((noteId: string, fromIndex: number, toIndex: number) => {
         if (fromIndex === toIndex) return;
@@ -1163,7 +1343,7 @@ const useNotesStore = (persisted: iPersisted) => {
 
     // Export functions
     const exportAsText = useCallback(() => {
-        return exportNotesAsText(state.notes.filter((note) => !isTrashed(note) && (!isLocked(note) || lock.unlocked)));
+        return exportNotesAsText(state.notes.filter((note) => !isHidden(note) && (!isLocked(note) || lock.unlocked)));
     }, [state.notes, lock.unlocked]);
 
     const exportAsJson = useCallback(() => {
@@ -1645,6 +1825,12 @@ const useNotesStore = (persisted: iPersisted) => {
         notes: liveNotes,
         trashedNotes,
         trashedFolders,
+        archivedNotes,
+        archivedFolders,
+        archiveNote,
+        archiveFolder,
+        restoreArchivedNote,
+        restoreArchivedFolder,
         activeNote,
         canUndo,
         canRedo,
@@ -1714,6 +1900,8 @@ const useNotesStore = (persisted: iPersisted) => {
         updateBlockStyle,
         deleteBlock,
         restoreTrashedBlock,
+        conflicts: openConflicts,
+        resolveConflict,
         deleteTrashedBlock,
         reorderBlocks,
         setBlockWords,

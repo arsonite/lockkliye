@@ -23,6 +23,7 @@ class Note(HSDBModel):
     is_anchor   = HSDBAttribute(bool, description='Words of other notes can point to an anchor note')
     is_template = HSDBAttribute(bool, description='A template note is listed apart from the notes, new notes are made from it')
     locked      = HSDBAttribute(bool, description='The app hides the text of the note until the password is entered, nothing is encrypted')
+    archived_ms = HSDBAttribute(int,  description='When the note was archived (ms), 0 once restored')
     pin_scope   = HSDBAttribute(str,  description='folder or global, where a pinned note is kept on top')
     pinned      = HSDBAttribute(bool, required=True)
     rev         = HSDBAttribute(int,  required=True, description='Save timestamp (ms), changes whenever the row is written by a client')

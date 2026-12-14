@@ -388,7 +388,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
 
     return (
         <div
-            className={`notes-app ${sidebarExpanded && !mobile ? '' : 'notes-app--rail'} ${mobile ? 'notes-app--mobile' : ''} ${hidden ? 'notes-app--hidden' : ''} ${
+            className={`notes-app ${sidebarExpanded && !mobile ? '' : 'notes-app--rail'} ${mobile ? 'notes-app--mobile' : ''} ${mobile && sheetOpen ? 'notes-app--sheet' : ''} ${hidden ? 'notes-app--hidden' : ''} ${
                 held.startsWith('ctrl') ? 'notes-app--ctrl' : ''
             } ${store.lightMode ? 'light-mode' : ''}`}
             style={{ '--block-gap': `${store.blockGap ?? DEFAULT_BLOCK_GAP}px` } as React.CSSProperties}
@@ -398,6 +398,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 notes={store.notes}
                 trashedNotes={store.trashedNotes}
                 trashedFolders={store.trashedFolders}
+                archivedNotes={store.archivedNotes}
+                archivedFolders={store.archivedFolders}
                 folders={store.folders}
                 activeNoteId={store.activeNoteId}
                 expanded={sidebarExpanded}
@@ -426,6 +428,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 onDuplicateNote={store.duplicateNote}
                 onDeleteNote={store.trashNote}
                 onRestoreNote={store.restoreNote}
+                onArchiveNote={store.archiveNote}
+                onRestoreArchivedNote={store.restoreArchivedNote}
+                onArchiveFolder={store.archiveFolder}
+                onRestoreArchivedFolder={store.restoreArchivedFolder}
                 onDeleteNotePermanently={store.deleteNotePermanently}
                 onEmptyTrash={store.emptyTrash}
                 onMoveNote={store.moveNote}
@@ -543,6 +549,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                         onWorkspaceToggle={toggleWorkspace}
                         trashOpen={trashOpen}
                         onTrashToggle={toggleTrash}
+                        conflict={store.conflicts[store.activeNote!.id]}
+                        onResolveConflict={(keepOther) => store.resolveConflict(store.activeNote!.id, keepOther)}
                         onRestoreTrashedBlock={(blockId) => store.activeNoteId && store.restoreTrashedBlock(store.activeNoteId, blockId)}
                         onDeleteTrashedBlock={(blockId) => store.activeNoteId && store.deleteTrashedBlock(store.activeNoteId, blockId)}
                         onBlockToWorkspace={handleBlockToWorkspace}

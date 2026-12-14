@@ -54,6 +54,12 @@
         }
     }
 
+    // The sheet covers the page, so the page is not painted while it is open: Safari on iOS left the sheet blank
+    // (white) when it had to composite it over the blurred parts of the page
+    &--sheet > main {
+        visibility: hidden;
+    }
+
     // Only the main area of the app, the settings page has a main of its own
     > main {
         overflow: hidden;

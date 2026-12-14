@@ -71,6 +71,17 @@
         --tea-button-icon: 16px;
     }
 
+    // Another version of the note is waiting for a decision
+    &__conflict.tea-button.size-icon-only {
+        color: #ffd60a;
+        animation: conflict-pulse 2s ease-in-out infinite;
+
+        &:hover:not(:disabled) {
+            background: rgba(255, 214, 10, 0.15);
+            color: #ffd60a;
+        }
+    }
+
     // The lock is yellow and open while the notes are readable, closed and dim once they are locked
     &__lock.tea-button.size-icon-only {
         &.floating-toolbar__lock--open {
@@ -339,5 +350,11 @@
     to {
         opacity: 1;
         transform: translateX(-50%) translateY(0);
+    }
+}
+
+@keyframes conflict-pulse {
+    50% {
+        opacity: 0.55;
     }
 }

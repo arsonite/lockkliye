@@ -38,6 +38,7 @@ import {
 import { assemble, deriveItems, type iSyncItems } from '@/sync/tree';
 
 // Tools
+import { fallbackNoteId, isOpenable } from '@/tools/activeNote';
 import { isTrashed } from '@/tools/trash';
 
 // Types
@@ -263,8 +264,8 @@ const useSync = ({
                 if (current.blockPresets === snapshot.blockPresets) {
                     next.blockPresets = assembled.presets;
                 }
-                if (next.activeNoteId && !mergedNotes.some((note) => note.id === next.activeNoteId)) {
-                    next.activeNoteId = mergedNotes[0]?.id ?? null;
+                if (next.activeNoteId && !mergedNotes.some((note) => note.id === next.activeNoteId && isOpenable(note))) {
+                    next.activeNoteId = fallbackNoteId(mergedNotes);
                 }
                 if (next.activeFolderId && !mergedFolders.some((folder) => folder.id === next.activeFolderId)) {
                     next.activeFolderId = mergedFolders[0]?.id ?? null;

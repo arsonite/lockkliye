@@ -89,3 +89,45 @@
         transform: translate(-50%, -100%) scale(1);
     }
 }
+
+// The two versions of a note that were changed on two devices
+.conflict {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+
+    @media (max-width: 768px) {
+        grid-template-columns: 1fr;
+    }
+
+    &__side {
+        min-width: 0;
+    }
+
+    &__title {
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    &__time {
+        margin-left: 6px;
+        color: var(--text-tertiary);
+        font-weight: 400;
+    }
+
+    &__text {
+        max-height: 50vh;
+        margin: 0;
+        padding: 10px;
+        overflow: auto;
+
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        font: inherit;
+        font-size: 13px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}

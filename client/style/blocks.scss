@@ -52,18 +52,30 @@ $block-edge: 15px;
             margin-top: 6px;
         }
 
+        &--picked {
+            background: color-mix(in srgb, var(--accent) 30%, transparent);
+            border-radius: 3px;
+        }
+
         &--done .checklist__text {
             color: var(--text-tertiary);
             text-decoration: line-through;
         }
 
-        &:hover .checklist__remove {
-            opacity: 1;
+        // A hover rule that shows something makes Safari on iOS take the first tap for the hover, so it is for a mouse only
+        @media (hover: hover) {
+            &:hover .checklist__remove {
+                opacity: 1;
+            }
         }
     }
 
     // The copy of the text is in the same grid cell as the field, so the field is as wide and high as the text
     // that wraps in it: up to the width of the block, which is as wide as the note allows
+    &__box {
+        display: flex;
+    }
+
     &__field {
         display: grid;
         flex: 1;
@@ -103,6 +115,10 @@ $block-edge: 15px;
     // Shown while the mouse is over its item
     &__remove.tea-button {
         opacity: 0;
+
+        @media (hover: none) {
+            opacity: 0.6;
+        }
     }
 
     // On the bottom border of the block, like its title on the top one, so it takes no space of its own.

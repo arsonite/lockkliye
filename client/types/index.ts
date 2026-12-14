@@ -161,6 +161,7 @@ interface iTextBlock {
     style: iBlockStyle;
     kind?: tBlockKind; // Text if not set
     data?: tBlockData;
+    deletedAt?: number; // When it went to the trash of the note, it is deleted for good after the same time as in the global trash. 0: restored
 }
 
 // A note is pinned to the top of its folder or to the top of the whole list
@@ -204,6 +205,7 @@ interface iNote {
     workspace?: iTextBlock[]; // Blocks set aside in the workspace beside the note: comments, drafts, unfinished text
     trash?: iTextBlock[]; // Blocks that were deleted from the note, until they are restored or deleted for good
     trashedAt?: number; // When it went to the trash. 0: it was restored (the server only changes what it is sent)
+    archivedAt?: number; // When it was archived: out of the way like in the trash, but kept for good. 0: it was restored
     locked?: boolean; // Needs the password to be read. False: the lock was taken off (the server only changes what it is sent)
 }
 
@@ -224,6 +226,7 @@ interface iFolder {
     isTemplate?: boolean; // A folder of the templates, note folders and template folders are listed apart
     collapsed?: boolean; // Closed in the sidebar, open if not set
     trashedAt?: number; // When it went to the trash, with the folders below and the notes in it (the same time). 0: restored
+    archivedAt?: number; // When it was archived, with the folders below and the notes in it (the same time). 0: restored
 }
 
 // History entry for undo/redo functionality
@@ -292,8 +295,8 @@ const FORMAT_COLORS = [
     '#adb5bd', // gray
 ];
 
-// Hyperlinks are switched off for now: no toolbar button, no shortcut, no click handling. Stored links are kept.
-const HYPERLINKS_ENABLED = false;
+// Hyperlinks: a toolbar button and Ctrl+K, Ctrl+click opens a link. Off, the stored links are kept and no longer shown
+const HYPERLINKS_ENABLED = true;
 
 // Space between the dashes of a block border that has no gap of its own
 const DEFAULT_BORDER_GAP = 4;

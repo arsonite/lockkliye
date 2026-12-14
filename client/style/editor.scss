@@ -329,6 +329,11 @@
         }
     }
 
+    // The column of buttons of a short block reaches over its neighbours: their triggers would lie under it and take the taps
+    &--mobile:has(&__block-wrapper--touched) &__block-wrapper:not(&__block-wrapper--touched) .text-block__menu-trigger {
+        display: none;
+    }
+
     // The block under the mouse, the gutter with the buttons counts as part of it
     &--block-borders &__block-wrapper:hover .text-block {
         // outline: 1px dashed var(--text-tertiary);

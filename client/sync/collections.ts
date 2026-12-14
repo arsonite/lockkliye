@@ -173,6 +173,7 @@ const folderCollection: iCollection<iFolder> = {
         // Only once a folder was closed, the others keep their hash
         ...(folder.collapsed === undefined ? {} : { collapsed: folder.collapsed }),
         ...(folder.trashedAt === undefined ? {} : { trashed_ms: folder.trashedAt }),
+        ...(folder.archivedAt === undefined ? {} : { archived_ms: folder.archivedAt }),
     }),
     fromRow: (row, key) => ({
         id: key,
@@ -184,6 +185,7 @@ const folderCollection: iCollection<iFolder> = {
         isTemplate: typeof row.is_template === 'boolean' ? row.is_template : undefined,
         collapsed: typeof row.collapsed === 'boolean' ? row.collapsed : undefined,
         trashedAt: typeof row.trashed_ms === 'number' ? row.trashed_ms : undefined,
+        archivedAt: typeof row.archived_ms === 'number' ? row.archived_ms : undefined,
     }),
     relations: { parent: 'folders' },
 };
@@ -210,6 +212,7 @@ const noteCollection: iCollection<iNote> = {
         ...(note.isTemplate === undefined ? {} : { is_template: note.isTemplate }),
         // Restoring sends 0, a note that never was in the trash keeps its hash
         ...(note.trashedAt === undefined ? {} : { trashed_ms: note.trashedAt }),
+        ...(note.archivedAt === undefined ? {} : { archived_ms: note.archivedAt }),
     }),
     fromRow: (row, key) => ({
         id: key,
@@ -222,6 +225,7 @@ const noteCollection: iCollection<iNote> = {
         locked: typeof row.locked === 'boolean' ? row.locked : undefined,
         isTemplate: typeof row.is_template === 'boolean' ? row.is_template : undefined,
         trashedAt: typeof row.trashed_ms === 'number' ? row.trashed_ms : undefined,
+        archivedAt: typeof row.archived_ms === 'number' ? row.archived_ms : undefined,
         createdAt: row.created_ms as number,
         updatedAt: row.updated_ms as number,
     }),
@@ -288,6 +292,8 @@ const blockCollection: iCollection<iBlockItem> = {
         ...(item.block.kind && item.block.kind !== 'text'
             ? { kind: item.block.kind, ...(item.block.data ? { content: JSON.stringify(item.block.data) } : {}) }
             : {}),
+        // Only once the block was in the trash of its note, the others keep their hash. Restoring sends 0
+        ...(item.block.deletedAt === undefined ? {} : { deleted_ms: item.block.deletedAt }),
     }),
     fromRow: (row, key) => ({
         id: key,
@@ -300,6 +306,7 @@ const blockCollection: iCollection<iBlockItem> = {
                 ...styleFromRow(row),
                 ...(row.list_options ? { listOptions: sanitizeBlockListOptions(JSON.parse(text(row.list_options))) } : {}),
             },
+            ...(typeof row.deleted_ms === 'number' ? { deletedAt: row.deleted_ms } : {}),
             ...(row.kind && row.kind !== 'text'
                 ? {
                       kind: text(row.kind) as tBlockKind,

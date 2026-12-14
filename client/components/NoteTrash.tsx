@@ -23,6 +23,7 @@ import { TrashIcon, UndoIcon, XIcon } from '@teatype/icons';
 // Types
 import type { iTextBlock, tBlockKind } from '@/types';
 import { blockText } from '@/types';
+import { TRASH_DAYS, blockDaysLeft } from '@/tools/trash';
 import { TeaButton, TeaModal } from '@teatype/components';
 
 const PREVIEW_LENGTH = 160;
@@ -81,12 +82,15 @@ const NoteTrash: React.FC<iNoteTrashProps> = ({ blocks, confirmDeletions, onRest
             </div>
             <div className='workspace__list'>
                 {blocks.length === 0 && (
-                    <p className='workspace__empty'>Blocks and components that you delete from this note are kept here until you delete them for good.</p>
+                    <p className='workspace__empty'>Blocks and components that you delete from this note are kept here for {TRASH_DAYS} days, or until you delete them for good.</p>
                 )}
                 {blocks.map((block) => (
                     <div key={block.id} className='note-trash__item'>
                         <div className='note-trash__body'>
-                            <span className='note-trash__kind'>{KIND_LABELS[block.kind ?? 'text']}</span>
+                            <span className='note-trash__kind'>
+                                {KIND_LABELS[block.kind ?? 'text']}
+                                {block.deletedAt ? `, ${blockDaysLeft(block)} day${blockDaysLeft(block) === 1 ? '' : 's'} left` : ''}
+                            </span>
                             <span className='note-trash__text'>{previewOf(block)}</span>
                         </div>
                         <TeaButton variant='borderless' size='xs' disableRipple title='Put it back into the note' onClick={() => onRestore(block.id)}>

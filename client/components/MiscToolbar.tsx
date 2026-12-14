@@ -15,7 +15,7 @@
 
 // TeaType
 import { TeaButton } from '@teatype/components';
-import { BookmarkIcon, LockIcon, TrashIcon, UnlockIcon, WorkspaceIcon } from '@teatype/icons';
+import { BookmarkIcon, LockIcon, TrashIcon, UnlockIcon, WarningIcon, WorkspaceIcon } from '@teatype/icons';
 
 // Hooks
 import useHeldModifiers from '@/hooks/useHeldModifiers';
@@ -38,6 +38,9 @@ interface iMiscToolbarProps {
     trashOpen?: boolean;
     trashCount?: number; // The blocks deleted from the note, shown on the button of its trash
     onTrashToggle?: () => void;
+    // Another version of the note lost against a newer one: the button opens both so that the user can choose
+    conflictPreview?: string;
+    onConflictOpen?: () => void;
 }
 
 // The second bar, next to the one for formatting: things that are not about the text, like locking the notes or the workspace
@@ -52,6 +55,8 @@ const MiscToolbar: React.FC<iMiscToolbarProps> = ({
     onWorkspaceToggle,
     trashOpen, trashCount = 0,
     onTrashToggle,
+    conflictPreview,
+    onConflictOpen,
 }) => {
     const heldModifiers = useHeldModifiers();
     const hinted = heldModifiers === shortcutBase('lockAll').toLowerCase();
@@ -61,6 +66,20 @@ const MiscToolbar: React.FC<iMiscToolbarProps> = ({
     return (
         <div className='floating-toolbar floating-toolbar--misc'>
             <div className='floating-toolbar__inner'>
+                {onConflictOpen && (
+                    <TeaButton
+                        variant='borderless'
+                        size='xs'
+                        iconOnly
+                        disableRipple
+                        className='floating-toolbar__conflict'
+                        onClick={onConflictOpen}
+                        onMouseDown={(e) => e.preventDefault()}
+                        title={`Another version of this note exists. Click to choose.${conflictPreview ? `\n\n${conflictPreview}` : ''}`}
+                    >
+                        <WarningIcon />
+                    </TeaButton>
+                )}
                 {!locked && onLockNote && (
                     <TeaButton
                         variant='borderless'

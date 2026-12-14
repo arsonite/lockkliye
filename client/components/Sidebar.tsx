@@ -21,6 +21,7 @@ import {
     BookmarkIcon,
     ChevronIcon,
     DuplicateIcon,
+    ArchiveIcon,
     FolderIcon,
     LockIcon,
     NoteIcon,
@@ -58,6 +59,8 @@ interface iSidebarProps {
     notes: iNote[];
     trashedNotes: iNote[]; // Deleted notes, kept for a while
     trashedFolders: iFolder[]; // The same for folders, the notes in them are restored with them
+    archivedNotes: iNote[]; // Archived notes, kept without a time limit
+    archivedFolders: iFolder[]; // The same for folders, the notes in them are restored with them
     folders: iFolder[];
     activeNoteId: string | null;
     expanded: boolean;
@@ -79,6 +82,10 @@ interface iSidebarProps {
     onDuplicateNote: (noteId: string) => void;
     onDeleteNote: (noteId: string) => void; // Moves the note to the trash
     onRestoreNote: (noteId: string) => void;
+    onArchiveNote: (noteId: string) => void;
+    onRestoreArchivedNote: (noteId: string) => void;
+    onArchiveFolder: (folderId: string) => void;
+    onRestoreArchivedFolder: (folderId: string) => void;
     onDeleteNotePermanently: (noteId: string) => void;
     onEmptyTrash: () => void;
     onMoveNote: (noteId: string, folderId: string | null) => void;
@@ -110,7 +117,7 @@ interface iFolderForm {
 }
 
 // Notes and the templates new notes are made from are listed apart
-type tSpace = 'notes' | 'templates' | 'trash';
+type tSpace = 'notes' | 'templates' | 'trash' | 'archive';
 
 // An entry of the right-click menu
 interface iMenuItem {
@@ -127,6 +134,8 @@ export const Sidebar = ({
     notes: allNotes,
     trashedNotes,
     trashedFolders,
+    archivedNotes,
+    archivedFolders,
     folders: allFolders,
     activeNoteId,
     expanded,
@@ -148,6 +157,10 @@ export const Sidebar = ({
     onDuplicateNote,
     onDeleteNote,
     onRestoreNote,
+    onArchiveNote,
+    onRestoreArchivedNote,
+    onArchiveFolder,
+    onRestoreArchivedFolder,
     onDeleteNotePermanently,
     onEmptyTrash,
     onMoveNote,
@@ -169,7 +182,7 @@ export const Sidebar = ({
     const activeNote = allNotes.find((note) => note.id === activeNoteId);
     const [space, setSpace] = useState<tSpace>(activeNote?.isTemplate ? 'templates' : 'notes');
     // Each space has folders of its own, a note folder never holds a template and the other way round
-    const folders = space === 'trash' ? [] : allFolders.filter((folder) => !!folder.isTemplate === (space === 'templates'));
+    const folders = space === 'trash' || space === 'archive' ? [] : allFolders.filter((folder) => !!folder.isTemplate === (space === 'templates'));
     const listed = space === 'templates' ? templates : notes;
     // The template a new note is made from is chosen in a dialog, the new note goes in this folder
     const [templateFolder, setTemplateFolder] = useState<{ folderId: string | null } | null>(null);
@@ -329,6 +342,8 @@ export const Sidebar = ({
         const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-note-id], [data-folder-id], [data-trash-folder-id]');
         const note = allNotes.find((candidate) => candidate.id === row?.dataset.noteId);
         const trashed = trashedNotes.find((candidate) => candidate.id === row?.dataset.noteId);
+        const archived = archivedNotes.find((candidate) => candidate.id === row?.dataset.noteId);
+        const archivedFolder = archivedFolders.find((candidate) => candidate.id === row?.dataset.trashFolderId);
         const folder = folders.find((candidate) => candidate.id === row?.dataset.folderId);
         const trashedFolder = trashedFolders.find((candidate) => candidate.id === row?.dataset.trashFolderId);
         setContextMenu({
@@ -338,7 +353,11 @@ export const Sidebar = ({
                 ? noteMenu(note)
                 : trashed
                   ? trashMenu(trashed)
-                  : trashedFolder
+                  : archived
+                    ? archiveMenu(archived)
+                    : archivedFolder
+                      ? archiveFolderMenu(archivedFolder)
+                      : trashedFolder
                     ? trashFolderMenu(trashedFolder)
                     : folder
                       ? folderMenu(folder)
@@ -377,6 +396,7 @@ export const Sidebar = ({
                 setFolderForm({ id: folder.id, name: folder.name, parentId: parentOf(folder) }),
         },
         { label: space === 'templates' ? 'Sort templates…' : 'Sort notes…', icon: <TransferIcon />, onClick: () => setSortTarget(folder.id) },
+        { label: 'Archive folder', icon: <ArchiveIcon />, onClick: () => onArchiveFolder(folder.id) },
         { label: 'Delete folder', icon: <TrashIcon />, danger: true, onClick: () => handleFolderDelete(folder) },
     ];
 
@@ -450,6 +470,7 @@ export const Sidebar = ({
                   duplicateItem(note),
                   ...moveItem(note),
                   { label: 'Convert to note', icon: <NoteIcon />, onClick: () => onSetTemplate(note.id, false) },
+                  { label: 'Archive template', icon: <ArchiveIcon />, onClick: () => onArchiveNote(note.id) },
                   { label: 'Delete template', icon: <TrashIcon />, danger: true, onClick: () => handleNoteDelete(note) },
               ]
             : [
@@ -465,12 +486,15 @@ export const Sidebar = ({
                   ...(note.pinned ? [{ label: 'Unpin', icon: <XIcon />, onClick: () => onSetPin(note.id, undefined) }] : []),
                   lockItem(note),
                   { label: 'Convert to template', icon: <TemplateIcon />, onClick: () => onSetTemplate(note.id, true) },
+                  { label: 'Archive note', icon: <ArchiveIcon />, onClick: () => onArchiveNote(note.id) },
                   { label: 'Delete note', icon: <TrashIcon />, danger: true, onClick: () => handleNoteDelete(note) },
               ];
 
     // The free space of the list
     const listMenu = (): iMenuItem[] =>
-        space === 'trash'
+        space === 'archive'
+            ? []
+            : space === 'trash'
             ? trashedNotes.length > 0
                 ? [{ label: 'Empty trash', icon: <TrashIcon />, danger: true, onClick: () => handleEmptyTrash() }]
                 : []
@@ -519,6 +543,17 @@ export const Sidebar = ({
     const trashFolderMenu = (folder: iFolder): iMenuItem[] => [
         { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreFolder(folder.id) },
         { label: 'Delete permanently', icon: <TrashIcon />, danger: true, onClick: () => handlePermanentFolderDelete(folder) },
+    ];
+
+    // What is deleted from the archive goes to the trash first
+    const archiveFolderMenu = (folder: iFolder): iMenuItem[] => [
+        { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreArchivedFolder(folder.id) },
+        { label: 'Delete', icon: <TrashIcon />, danger: true, onClick: () => handleFolderDelete(folder) },
+    ];
+
+    const archiveMenu = (note: iNote): iMenuItem[] => [
+        { label: 'Restore', icon: <UndoIcon />, onClick: () => onRestoreArchivedNote(note.id) },
+        { label: 'Delete', icon: <TrashIcon />, danger: true, onClick: () => handleNoteDelete(note) },
     ];
 
     const trashMenu = (note: iNote): iMenuItem[] => [
@@ -636,8 +671,10 @@ export const Sidebar = ({
 
     const trashedFolderMatches = (folder: iFolder) => !needle || folderNameMatches(folder);
 
-    const renderTrashedFolder = (folder: iFolder) => {
+    const renderTrashedFolder = (folder: iFolder, archived = false) => {
         const left = daysLeft(folder);
+        const menu = archived ? archiveFolderMenu : trashFolderMenu;
+        const restore = archived ? onRestoreArchivedFolder : onRestoreFolder;
         return (
             <div
                 data-trash-folder-id={folder.id}
@@ -645,8 +682,8 @@ export const Sidebar = ({
                 key={folder.id}
                 role='button'
                 tabIndex={0}
-                onClick={(event) => openMenu(event, trashFolderMenu(folder))}
-                onContextMenu={(event) => openMenu(event, trashFolderMenu(folder))}
+                onClick={(event) => openMenu(event, menu(folder))}
+                onContextMenu={(event) => openMenu(event, menu(folder))}
             >
                 <div className='tea-sidebar-item__content'>
                     <div className='tea-sidebar-item__header'>
@@ -659,7 +696,7 @@ export const Sidebar = ({
                                 title='Restore the folder with what was in it'
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    onRestoreFolder(folder.id);
+                                    restore(folder.id);
                                 }}
                             >
                                 <UndoIcon />
@@ -669,10 +706,11 @@ export const Sidebar = ({
                                 theme='danger'
                                 size='xs'
                                 disableRipple
-                                title='Delete permanently'
+                                title={archived ? 'Delete' : 'Delete permanently'}
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    handlePermanentFolderDelete(folder);
+                                    if (archived) handleFolderDelete(folder);
+                                    else handlePermanentFolderDelete(folder);
                                 }}
                             >
                                 <XIcon width='1em' height='1em' />
@@ -680,7 +718,7 @@ export const Sidebar = ({
                         </span>
                     </div>
                     <div className='tea-sidebar-item__meta'>
-                        <span className='tea-sidebar-item__date'>{`${left} day${left === 1 ? '' : 's'} left`}</span>
+                        {!archived && <span className='tea-sidebar-item__date'>{`${left} day${left === 1 ? '' : 's'} left`}</span>}
                         <span className='tea-sidebar-item__subtitle'>Folder</span>
                     </div>
                 </div>
@@ -688,8 +726,10 @@ export const Sidebar = ({
         );
     };
 
-    const renderTrashed = (note: iNote) => {
+    const renderTrashed = (note: iNote, archived = false) => {
         const left = daysLeft(note);
+        const menu = archived ? archiveMenu : trashMenu;
+        const restore = archived ? onRestoreArchivedNote : onRestoreNote;
         return (
             <div
                 data-note-id={note.id}
@@ -697,8 +737,8 @@ export const Sidebar = ({
                 key={note.id}
                 role='button'
                 tabIndex={0}
-                onClick={(event) => openMenu(event, trashMenu(note))}
-                onContextMenu={(event) => openMenu(event, trashMenu(note))}
+                onClick={(event) => openMenu(event, menu(note))}
+                onContextMenu={(event) => openMenu(event, menu(note))}
             >
                 <div className='tea-sidebar-item__content'>
                     <div className='tea-sidebar-item__header'>
@@ -711,7 +751,7 @@ export const Sidebar = ({
                                 title='Restore'
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    onRestoreNote(note.id);
+                                    restore(note.id);
                                 }}
                             >
                                 <UndoIcon />
@@ -721,10 +761,11 @@ export const Sidebar = ({
                                 theme='danger'
                                 size='xs'
                                 disableRipple
-                                title='Delete permanently'
+                                title={archived ? 'Delete' : 'Delete permanently'}
                                 onClick={(event) => {
                                     event.stopPropagation();
-                                    handlePermanentDelete(note);
+                                    if (archived) handleNoteDelete(note);
+                                    else handlePermanentDelete(note);
                                 }}
                             >
                                 <XIcon width='1em' height='1em' />
@@ -733,7 +774,7 @@ export const Sidebar = ({
                     </div>
                     <div className='tea-sidebar-item__meta'>
                         <span className='tea-sidebar-item__date'>
-                            {`${left} day${left === 1 ? '' : 's'} left`}
+                            {archived ? formatDate(note.archivedAt ?? note.updatedAt) : `${left} day${left === 1 ? '' : 's'} left`}
                         </span>
                         <span className='tea-sidebar-item__subtitle'>{getNotePreview(note)}</span>
                     </div>
@@ -754,6 +795,7 @@ export const Sidebar = ({
             style={{ paddingLeft: 12 + depth * 16 }}
             tabIndex={0}
             onClick={() => onNoteSelect(note.id)}
+            onDoubleClick={() => !mobile && onArchiveNote(note.id)}
             onContextMenu={(event) => openMenu(event, noteMenu(note))}
             onDragStart={(event) => startDrag(event, { type: 'note', id: note.id })}
             onDragEnd={() => setDropTarget(null)}
@@ -844,6 +886,7 @@ export const Sidebar = ({
                     tabIndex={0}
                     title={folder.name}
                     onClick={() => toggleCollapsed(folder.id)}
+                    onDoubleClick={() => !mobile && onArchiveFolder(folder.id)}
                     onContextMenu={(event) => openMenu(event, folderMenu(folder))}
                     onDragStart={(event) => startDrag(event, { type: 'folder', id: folder.id })}
                     onDragEnd={() => setDropTarget(null)}
@@ -910,7 +953,24 @@ export const Sidebar = ({
             onContextMenu={(event) => !(event.target as HTMLElement).closest('.sidebar-row') && openMenu(event, listMenu())}
         >
             {spaces}
-            {space === 'trash' ? (
+            {space === 'archive' ? (
+                archivedNotes.length + archivedFolders.length === 0 ? (
+                    <div id='sidebar-empty'>
+                        The archive is empty.
+                        <small className='sidebar-trash-hint'>
+                            Double-click a note or a folder to archive it{mobile ? ', or hold it and choose Archive' : ''}.
+                        </small>
+                    </div>
+                ) : (
+                    <>
+                        {archivedFolders.filter(trashedFolderMatches).map((folder) => renderTrashedFolder(folder, true))}
+                        {archivedNotes.filter(noteMatches).map((note) => renderTrashed(note, true))}
+                        {needle && !archivedNotes.some(noteMatches) && !archivedFolders.some(trashedFolderMatches) && (
+                            <div id='sidebar-empty'>Nothing found.</div>
+                        )}
+                    </>
+                )
+            ) : space === 'trash' ? (
                 trashedNotes.length + trashedFolders.length === 0 ? (
                     <div id='sidebar-empty'>
                         The trash is empty.
@@ -930,8 +990,8 @@ export const Sidebar = ({
                                 Empty trash
                             </TeaButton>
                         </div>
-                        {trashedFolders.filter(trashedFolderMatches).map(renderTrashedFolder)}
-                        {trashedNotes.filter(noteMatches).map(renderTrashed)}
+                        {trashedFolders.filter(trashedFolderMatches).map((folder) => renderTrashedFolder(folder))}
+                        {trashedNotes.filter(noteMatches).map((note) => renderTrashed(note))}
                         {needle && !trashedNotes.some(noteMatches) && !trashedFolders.some(trashedFolderMatches) && (
                             <div id='sidebar-empty'>Nothing found.</div>
                         )}
@@ -966,13 +1026,21 @@ export const Sidebar = ({
         </div>
     );
 
-    // The trash and the settings are both shown in the main area, so one closes the other
+    // The trash, the archive and the settings are all shown in the main area, so one closes the other
+    // Clicking the open trash or archive again goes back to the notes, like the settings
+    const backToNotes = () => setSpace(activeNote?.isTemplate ? 'templates' : 'notes');
     const openTrash = () => {
-        setSpace('trash');
+        if (space === 'trash' && !settingsOpen) backToNotes();
+        else setSpace('trash');
+        if (settingsOpen) onCloseSettings();
+    };
+    const openArchive = () => {
+        if (space === 'archive' && !settingsOpen) backToNotes();
+        else setSpace('archive');
         if (settingsOpen) onCloseSettings();
     };
     const openSettings = () => {
-        if (!settingsOpen && space === 'trash') setSpace(activeNote?.isTemplate ? 'templates' : 'notes');
+        if (!settingsOpen && (space === 'trash' || space === 'archive')) backToNotes();
         onOpenSettings();
     };
 
@@ -998,6 +1066,17 @@ export const Sidebar = ({
                 title={`Save to the server (${shortcutText('save')})`}
             >
                 {syncLabel}
+            </TeaButton>
+
+            <TeaButton
+                variant='borderless'
+                fullWidth
+                align='start'
+                active={space === 'archive' && !settingsOpen}
+                icon={<ArchiveIcon />}
+                onClick={openArchive}
+            >
+                {archivedNotes.length + archivedFolders.length > 0 ? `Archive (${archivedNotes.length + archivedFolders.length})` : 'Archive'}
             </TeaButton>
 
             <TeaButton

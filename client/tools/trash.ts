@@ -17,6 +17,7 @@
 import type { iFolder, iNote } from '@/types';
 
 type tTrashable = Pick<iNote | iFolder, 'trashedAt'>;
+type tArchivable = Pick<iNote | iFolder, 'trashedAt' | 'archivedAt'>;
 
 // Notes stay in the trash this long, then they are deleted for good
 const TRASH_DAYS = 30;
@@ -28,8 +29,21 @@ const isTrashed = (note: tTrashable): boolean => !!note.trashedAt;
 const isExpired = (note: tTrashable, now: number = Date.now()): boolean =>
     isTrashed(note) && now - (note.trashedAt as number) >= TRASH_DAYS * DAY_MS;
 
+// The blocks in the trash of a note follow the same rules, a block from before the time was kept starts counting when it is found
+const isBlockExpired = (block: { deletedAt?: number }, now: number = Date.now()): boolean =>
+    !!block.deletedAt && now - block.deletedAt >= TRASH_DAYS * DAY_MS;
+
+const blockDaysLeft = (block: { deletedAt?: number }, now: number = Date.now()): number =>
+    Math.max(0, Math.ceil(((block.deletedAt ?? now) + TRASH_DAYS * DAY_MS - now) / DAY_MS));
+
+// Archived is out of the way like trashed, but there is no time limit. Something in the trash is trashed first
+const isArchived = (note: tArchivable): boolean => !!note.archivedAt && !note.trashedAt;
+
+// Not listed with the notes and folders: in the trash or archived
+const isHidden = (note: tArchivable): boolean => isTrashed(note) || isArchived(note);
+
 // Days until the note is deleted for good, a started day counts
 const daysLeft = (note: tTrashable, now: number = Date.now()): number =>
     Math.max(0, Math.ceil(((note.trashedAt ?? 0) + TRASH_DAYS * DAY_MS - now) / DAY_MS));
 
-export { TRASH_DAYS, daysLeft, isExpired, isTrashed };
+export { TRASH_DAYS, blockDaysLeft, daysLeft, isArchived, isBlockExpired, isExpired, isHidden, isTrashed };

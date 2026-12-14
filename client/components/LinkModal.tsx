@@ -27,6 +27,7 @@ interface iLinkModalProps {
     position: { x: number; y: number };
     onSave: (url: string) => void;
     onDelete: () => void;
+    onOpen?: (url: string) => void;
     onClose: () => void;
 }
 
@@ -37,6 +38,7 @@ export const LinkModal: React.FC<iLinkModalProps> = ({
     position,
     onSave,
     onDelete,
+    onOpen,
     onClose,
 }) => {
     const [url, setUrl] = useState(currentLink || '');
@@ -120,6 +122,11 @@ export const LinkModal: React.FC<iLinkModalProps> = ({
         <div ref={modalRef} className='link-modal' style={modalStyle}>
             <div className='link-modal__header'>
                 <span className='link-modal__word'>"{wordText}"</span>
+                {currentLink && onOpen && (
+                    <TeaButton variant='borderless' size='xs' onClick={() => onOpen(currentLink)} title='Open the link in a new tab'>
+                        Open
+                    </TeaButton>
+                )}
                 {currentLink && (
                     <TeaButton
                         variant='borderless'

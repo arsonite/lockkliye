@@ -14,6 +14,7 @@
  */
 
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 // TeaType icons
 import { AddAboveIcon, AddBelowIcon, ContrastIcon, DuplicateIcon, MenuIcon, SaveIcon, TextAlignIcon, XIcon } from '@teatype/icons';
@@ -172,23 +173,22 @@ export const TextBlockComponent = ({
         return () => observer.disconnect();
     }, []);
 
-    // Place the menu at the mouse or in the middle of the screen, kept inside the window
+    // The menu is in the body of the page, so no block or scroll area clips it. At the mouse, the button or in the middle of the screen, kept inside the window
     useLayoutEffect(() => {
         const menu = styleMenuRef.current;
         const block = blockRef.current;
-        if (!showStyleMenu || !menuPoint || !menu || !block) return;
+        if (!showStyleMenu || !menu || !block) return;
         const blockRect = block.getBoundingClientRect();
         // Not the rect, that is scaled by the opening animation
         const { offsetWidth: width, offsetHeight: height } = menu;
         const at =
             menuPoint === 'center'
                 ? { x: (window.innerWidth - width) / 2, y: (window.innerHeight - height) / 2 }
-                : menuPoint;
+                : (menuPoint ?? { x: blockRect.left + 8, y: blockRect.top + 40 });
         const x = Math.max(8, Math.min(at.x, window.innerWidth - width - 8));
         const y = Math.max(8, Math.min(at.y, window.innerHeight - height - 8));
-        menu.style.left = `${x - blockRect.left}px`;
-        menu.style.top = `${y - blockRect.top}px`;
-        menu.style.marginTop = '0';
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
     }, [showStyleMenu, menuPoint]);
 
     // Close style menu on outside click
@@ -577,9 +577,10 @@ export const TextBlockComponent = ({
                         <TeaButton
                             size='small'
                             disableRipple
-                            onClick={() => {
-                                // On a phone in the middle of the screen, the keyboard would hide it
-                                setMenuPoint(mobile ? 'center' : null);
+                            onClick={(event) => {
+                                // On a phone in the middle of the screen, the keyboard would hide it. Else right beside the button
+                                const button = event.currentTarget.getBoundingClientRect();
+                                setMenuPoint(mobile ? 'center' : { x: button.right + 8, y: button.top - 8 });
                                 setShowStyleMenu(!showStyleMenu);
                             }}
                             title='Block style'
@@ -642,7 +643,7 @@ export const TextBlockComponent = ({
                 {/* On a phone the handle is the last button of the column, on a desktop it sits in the middle of the block */}
                 {!mobile && !inWorkspace && <div className='text-block__handle'>{handle}</div>}
 
-                {showStyleMenu && isSeparator && (
+                {showStyleMenu && isSeparator && createPortal(
                     <div className='text-block__style-menu' ref={styleMenuRef}>
                         {blockActions}
                         <div className='style-menu__section'>
@@ -789,10 +790,11 @@ export const TextBlockComponent = ({
                                 ))}
                             </div>
                         </div>
-                    </div>
+                    </div>,
+                    document.body,
                 )}
 
-                {showStyleMenu && !isSeparator && (
+                {showStyleMenu && !isSeparator && createPortal(
                     <div className='text-block__style-menu' ref={styleMenuRef}>
                         {blockActions}
                         <div className='style-menu__section'>
@@ -1061,7 +1063,8 @@ export const TextBlockComponent = ({
                                 </TeaButton>
                             </div>
                         )}
-                    </div>
+                    </div>,
+                    document.body,
                 )}
 
                 {block.kind === 'checklist' && (
