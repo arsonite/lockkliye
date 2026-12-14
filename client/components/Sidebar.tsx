@@ -50,6 +50,7 @@ import useLongPress from '@/hooks/useLongPress';
 import { shortcutBase, shortcutKey, shortcutText } from '@/tools/shortcuts';
 
 // Types
+import { contentText } from '@/types';
 import type { iFolder, iNote, tPin, tSortMode } from '@/types';
 import type { tSyncStatus } from '@/sync/useSync';
 
@@ -261,17 +262,16 @@ export const Sidebar = ({
     };
 
     const getNotePreview = (note: iNote): string => {
-        if (isLocked(note)) return 'Locked';
-        const words = note.blocks.flatMap((b) => b.words.map((w) => w.text)).filter(Boolean);
+        if (isLocked(note) && !locksOpen) return 'Locked';
+        const words = note.blocks.flatMap((block) => contentText(block).split(/\s+/)).filter(Boolean);
         return words.slice(0, 10).join(' ') || 'No content';
     };
 
     // Check if note is empty
     const isNoteEmpty = (note: iNote): boolean => {
         return (
-            !isLocked(note) &&
-            (note.blocks.length === 0 ||
-                (note.blocks.length === 1 && note.blocks[0].words.length <= 1 && !note.blocks[0].words[0]?.text.trim()))
+            (!isLocked(note) || locksOpen) &&
+            (note.blocks.length === 0 || (note.blocks.length === 1 && !contentText(note.blocks[0]).trim() && note.blocks[0].kind !== 'separator'))
         );
     };
 
@@ -658,7 +658,7 @@ export const Sidebar = ({
     const needle = query.trim().toLowerCase();
     const noteMatches = (note: iNote): boolean => {
         if (!needle) return true;
-        const body = isLocked(note) ? '' : note.blocks.flatMap((block) => block.words.map((word) => word.text)).join(' ');
+        const body = isLocked(note) && !locksOpen ? '' : note.blocks.map(contentText).join(' ');
         const text = `${note.title} ${body}`.toLowerCase();
         return needle.split(/\s+/).every((term) => text.includes(term));
     };

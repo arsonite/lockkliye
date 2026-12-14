@@ -503,6 +503,18 @@ export const TextBlockComponent = ({
         </div>
     );
 
+    // The fields of a checklist or a table format their text like the editor of a block
+    const richProps = {
+        formatMode,
+        selectedColor,
+        selectedSize,
+        selectedAnchorId,
+        formatPicks,
+        onOpenAnchor,
+        onClearFormatMode,
+        onAddBlockAfter: () => onAddBlockAfter(block.id),
+    };
+
     return (
         <>
             <div
@@ -1068,6 +1080,7 @@ export const TextBlockComponent = ({
                 {block.kind === 'checklist' && (
                     <ChecklistBlock
                         data={block.data as iChecklistData}
+                        rich={richProps}
                         autoFocus={autoFocus}
                         onAutoFocused={onAutoFocused}
                         onChange={(data) => onDataChange?.(block.id, data)}
@@ -1076,6 +1089,7 @@ export const TextBlockComponent = ({
                 {block.kind === 'table' && (
                     <TableBlock
                         data={block.data as iTableData}
+                        rich={richProps}
                         autoFocus={autoFocus}
                         onAutoFocused={onAutoFocused}
                         onChange={(data) => onDataChange?.(block.id, data)}

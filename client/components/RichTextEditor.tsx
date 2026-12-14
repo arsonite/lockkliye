@@ -59,6 +59,16 @@ interface iRichTextEditorProps {
     onWordsChange: (words: iWord[]) => void;
     onAddBlockAfter: () => void;
     onClearFormatMode?: () => void;
+
+    // For the fields of a checklist or a table: no lists, Enter is the field's own, and the keys of the field go first
+    plain?: boolean;
+    className?: string;
+    onEnter?: () => void;
+    // Returns true when the key was dealt with
+    onKeyDownFirst?: (event: React.KeyboardEvent<HTMLDivElement>) => boolean | void;
+    // Returns true when the pasted text was dealt with, else it is inserted as it is
+    onPasteText?: (text: string) => boolean | void;
+    registerEditor?: (element: HTMLDivElement | null) => void;
 }
 
 const linkTitle = (url: string): string => `${url} (Ctrl+click to open)`;
@@ -147,10 +157,16 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     onClearFormatMode,
     onSelectionMenu,
     variant,
+    plain,
+    className,
+    onEnter,
+    onKeyDownFirst,
+    onPasteText,
+    registerEditor,
     listOptions = DEFAULT_LIST_OPTIONS,
     placeholder = 'Click to edit...',
 }) => {
-    const editorRef = useRef<HTMLDivElement>(null);
+    const editorRef = useRef<HTMLDivElement | null>(null);
     const [isFocused, setIsFocused] = useState(false);
     const wordsRef = useRef(words);
     // The markup of the words as the editor last knew them, to tell a change from outside (undo) from its own
@@ -701,7 +717,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         // A "-" or "*" at the start of a line (after its indentation) followed by text is a bullet, shown with the chosen
         // decorator of its level
         const convertedWords = newWords.map((word, idx) => {
-            if (!/^[-*]$/.test(word.text)) return word;
+            if (plain || !/^[-*]$/.test(word.text)) return word;
             let start = idx;
             while (start > 0 && isIndentWord(newWords[start - 1].text)) start--;
             const next = newWords[idx + 1];
@@ -714,7 +730,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         emit(convertedWords);
 
         // Don't restore cursor here - let the content update naturally
-    }, [parseHTMLToWords, emit, listOptions]);
+    }, [parseHTMLToWords, emit, listOptions, plain]);
 
     // The words of the line the caret is in, up to the caret. An empty list means the line is empty.
     const lineBeforeCaret = useCallback((): iWord[] | null => {
@@ -776,23 +792,32 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         if (!editor) return;
         const onBeforeInput = (event: InputEvent) => {
             if (event.inputType !== 'insertParagraph') return;
-            if (continueList()) event.preventDefault();
+            if (onEnter) {
+                event.preventDefault();
+                onEnter();
+            } else if (!plain && continueList()) event.preventDefault();
         };
         editor.addEventListener('beforeinput', onBeforeInput);
         return () => editor.removeEventListener('beforeinput', onBeforeInput);
-    }, [continueList]);
+    }, [continueList, onEnter, plain]);
 
     // Handle keyboard shortcuts
     const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent) => {
+        (e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (onKeyDownFirst?.(e)) return;
             if (shortcutOf(e) === 'newBlock') {
                 e.preventDefault();
                 onAddBlockAfter();
                 return;
             }
+            if (e.key === 'Enter' && !e.shiftKey && onEnter) {
+                e.preventDefault();
+                onEnter();
+                return;
+            }
 
             // Lists: a typed marker becomes the decorator, Enter continues the list or ends it on an empty item
-            if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (!plain && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 if (e.key === ' ' && !e.shiftKey) {
                     const line = lineBeforeCaret();
                     const decorator = line ? decoratorOf(line, listOptions) : null;
@@ -810,7 +835,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
             }
 
             // Tab and Shift+Tab on an empty list item move it a level in or out
-            if (e.key === 'Tab') {
+            if (!plain && e.key === 'Tab') {
                 const line = lineBeforeCaret();
                 const shifted = line?.length ? shiftedItem(line, listOptions, e.shiftKey ? -1 : 1) : null;
                 if (shifted) {
@@ -823,7 +848,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
             // Handle Tab key - insert 4 non-breaking spaces instead of tab character
             // Using \u00A0 (non-breaking space) prevents them from being collapsed
-            if (e.key === 'Tab') {
+            if (!plain && e.key === 'Tab') {
                 e.preventDefault();
                 document.execCommand('insertText', false, '\u00A0\u00A0\u00A0\u00A0');
                 return;
@@ -831,7 +856,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
             // Regular Enter inserts newline (default contenteditable behavior)
         },
-        [onAddBlockAfter, listOptions, lineBeforeCaret, continueList],
+        [onAddBlockAfter, listOptions, lineBeforeCaret, continueList, plain, onEnter, onKeyDownFirst],
     );
 
     // Opens the menu of the selected text at a point, false when nothing of this editor is selected
@@ -875,9 +900,10 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         (e: React.ClipboardEvent) => {
             e.preventDefault();
             const text = e.clipboardData.getData('text/plain');
-            document.execCommand('insertText', false, convertPastedLists(text, listOptions));
+            if (onPasteText?.(text)) return;
+            document.execCommand('insertText', false, plain ? text : convertPastedLists(text, listOptions));
         },
-        [listOptions],
+        [listOptions, plain, onPasteText],
     );
 
     // Handle saving a link to a word
@@ -1154,7 +1180,8 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
     // Initial render
     useEffect(() => {
-        if (editorRef.current) {
+        // The development mode runs this effect twice, the second time after a field was already focused
+        if (editorRef.current && editorRef.current !== document.activeElement) {
             const html = renderWordsAsHTML(words);
             renderedHtmlRef.current = html;
             editorRef.current.innerHTML = html || `<span class="rich-text-editor__placeholder">${placeholder}</span>`;
@@ -1200,8 +1227,11 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
     return (
         <>
             <div
-                ref={editorRef}
-                className={`rich-text-editor ${variant ? `rich-text-editor--${variant}` : ''} ${isFocused ? 'rich-text-editor--focused' : ''} ${
+                ref={(element) => {
+                    editorRef.current = element;
+                    registerEditor?.(element);
+                }}
+                className={`rich-text-editor ${className ?? ''} ${variant ? `rich-text-editor--${variant}` : ''} ${isFocused ? 'rich-text-editor--focused' : ''} ${
                     formatMode ? 'rich-text-editor--format-mode' : ''
                 }`}
                 contentEditable={!formatMode || isFocused}

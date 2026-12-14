@@ -14,20 +14,34 @@
  */
 
 // React imports
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 
 // TeaType
 import { PlusIcon, XIcon } from '@teatype/icons';
 import { TeaCheckbox } from '@teatype/components';
 
 // Types
-import { SEPARATOR_SIZES, SEPARATOR_WIDTHS } from '@/types';
-import type { iChecklistData, iSeparatorData, iTableData, tSeparatorStyle } from '@/types';
+import { SEPARATOR_SIZES, SEPARATOR_WIDTHS, textWords, wordsText } from '@/types';
+import type { iChecklistData, iChecklistItem, iSeparatorData, iTableData, iWord, tFormatMode, tSeparatorStyle } from '@/types';
+import RichTextEditor from '@/components/RichTextEditor';
 import { TeaButton } from '@teatype/components';
 
 // The components a block can hold besides text. Each edits the data of its block through onChange.
+// What the fields need to format their text like the text of any block
+interface iRichFieldProps {
+    formatMode: tFormatMode;
+    selectedColor: string;
+    selectedSize: string;
+    selectedAnchorId?: string | null;
+    formatPicks?: number;
+    onOpenAnchor?: (noteId: string) => void;
+    onClearFormatMode?: () => void;
+    onAddBlockAfter: () => void;
+}
+
 interface iBlockContentProps<T> {
     data: T;
+    rich: iRichFieldProps;
     autoFocus?: boolean; // The block was just added
     onAutoFocused?: () => void;
     onChange: (data: T) => void;
@@ -35,6 +49,54 @@ interface iBlockContentProps<T> {
 
 // The lines of pasted text, the newline at its end does not make one more
 const pastedLines = (text: string): string[] => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+
+// The words of an item, one that was never formatted has none stored
+const wordsOfItem = (item: iChecklistItem): iWord[] => item.words ?? textWords(item.text, item.id);
+
+// An editor with nothing in it reports one empty word, a field stores none
+const normalizedWords = (words: iWord[]): iWord[] => (words.length === 1 && !words[0].text ? [] : words);
+
+const sameWords = (a: iWord[], b: iWord[]): boolean =>
+    a.length === b.length && a.every((word, index) => word.text === b[index].text && JSON.stringify(word.format) === JSON.stringify(b[index].format));
+
+// Where the caret is in a field, null when it is not in it
+const caretOf = (field: HTMLElement) => {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !field.contains(selection.anchorNode)) return null;
+    const range = selection.getRangeAt(0);
+    const before = document.createRange();
+    before.selectNodeContents(field);
+    before.setEnd(range.startContainer, range.startOffset);
+    const after = document.createRange();
+    after.selectNodeContents(field);
+    after.setStart(range.endContainer, range.endOffset);
+    const atStart = before.toString() === '';
+    const atEnd = after.toString() === '';
+    return { collapsed: selection.isCollapsed, atStart, atEnd, whole: !selection.isCollapsed && atStart && atEnd };
+};
+
+// Whether the caret is in the first (up) or last (down) line of a field that wraps
+const onEdgeLine = (field: HTMLElement, side: 'up' | 'down'): boolean => {
+    const range = window.getSelection()?.getRangeAt(0);
+    const caret = range?.getClientRects()[0];
+    if (!caret || (caret.height === 0 && caret.top === 0)) return true;
+    const box = field.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(field).lineHeight) || 24;
+    return side === 'up' ? caret.top - box.top < line * 0.9 : box.bottom - caret.bottom < line * 0.9;
+};
+
+const focusField = (field: HTMLElement | undefined, where: 'start' | 'end') => {
+    if (!field) return;
+    // A field is not editable while a format mode is on, until it has the focus
+    if (!field.isContentEditable) field.contentEditable = 'true';
+    field.focus();
+    const range = document.createRange();
+    range.selectNodeContents(field);
+    range.collapse(where === 'start');
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+};
 
 // Focuses the first field of a block that was just added, after the blocks moved into place
 const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void) | undefined, focus: () => void) => {
@@ -58,7 +120,8 @@ const useSelectAll = (text: () => string, clear: () => void) => {
                 event.preventDefault();
                 setAll(true);
                 // Selects the text of the field as well, so that the browser copies
-                (event.target as HTMLTextAreaElement).select?.();
+                const field = (event.target as HTMLElement).closest('[contenteditable]');
+                if (field) window.getSelection()?.selectAllChildren(field);
                 return;
             }
             if (!all || ['Control', 'Meta', 'Shift', 'Alt'].includes(event.key)) return;
@@ -91,40 +154,62 @@ const useSelectAll = (text: () => string, clear: () => void) => {
     return { all, handlers };
 };
 
-export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iChecklistData>) => {
+export const ChecklistBlock = ({ data, rich, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iChecklistData>) => {
     const { items } = data;
-    const inputs = useRef(new Map<string, HTMLTextAreaElement>());
+    const fields = useRef(new Map<string, HTMLDivElement>());
     // The item that gets the focus once the list is rendered again
     const focusNext = useRef<string | null>(null);
+    // Always the latest list: a key press can change it twice before the block is rendered again
+    const dataRef = useRef(data);
+    dataRef.current = data;
+    const commit = (next: iChecklistItem[]) => {
+        dataRef.current = { ...dataRef.current, items: next };
+        onChange(dataRef.current);
+    };
 
     useEffect(() => {
         if (focusNext.current) {
-            inputs.current.get(focusNext.current)?.focus();
+            const field = fields.current.get(focusNext.current);
+            if (field) focusField(field, 'end');
             focusNext.current = null;
         }
     });
-    useAutoFocus(autoFocus, onAutoFocused, () => inputs.current.get(items[0]?.id)?.focus());
+    useAutoFocus(autoFocus, onAutoFocused, () => {
+        const field = fields.current.get(items[0]?.id);
+        if (field) focusField(field, 'end');
+    });
 
-    const update = (id: string, patch: Partial<iChecklistData['items'][number]>) =>
-        onChange({ items: items.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
+    const update = (id: string, patch: Partial<iChecklistItem>) =>
+        commit(dataRef.current.items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
 
-    const addAfter = (index: number) => {
-        const item = { id: crypto.randomUUID(), text: '', done: false };
-        focusNext.current = item.id;
-        const next = [...items];
-        next.splice(index + 1, 0, item);
-        onChange({ items: next });
+    const setWords = (id: string, typed: iWord[]) => {
+        const item = dataRef.current.items.find((candidate) => candidate.id === id);
+        const words = normalizedWords(typed);
+        if (!item || sameWords(wordsOfItem(item), words)) return;
+        update(id, { words, text: wordsText(words) });
+    };
+
+    const addAfter = (id: string) => {
+        const list = dataRef.current.items;
+        const added = { id: crypto.randomUUID(), text: '', done: false };
+        focusNext.current = added.id;
+        const next = [...list];
+        next.splice(list.findIndex((item) => item.id === id) + 1, 0, added);
+        commit(next);
     };
 
     const remove = (index: number) => {
-        if (items.length === 1) return;
-        focusNext.current = items[index === 0 ? 1 : index - 1].id;
-        onChange({ items: items.filter((_, position) => position !== index) });
+        const list = dataRef.current.items;
+        if (list.length === 1) return;
+        focusNext.current = list[index === 0 ? 1 : index - 1].id;
+        commit(list.filter((_, position) => position !== index));
     };
+
+    const emptied = (item: iChecklistItem): iChecklistItem => ({ ...item, text: '', words: [], done: false });
 
     const { all, handlers } = useSelectAll(
         () => items.map((item) => item.text).join('\n'),
-        () => onChange({ items: [{ ...items[0], text: '', done: false }] }),
+        () => commit([emptied(dataRef.current.items[0])]),
     );
 
     // Several items at once: Shift+Up/Down at the edge of an item, or a drag from one item into another
@@ -145,13 +230,14 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
 
     // The items go, the focus lands on the one before them. The last one left is emptied instead
     const removeItems = (from: number, to: number) => {
-        const rest = items.filter((_, position) => position < from || position > to);
+        const list = dataRef.current.items;
+        const rest = list.filter((_, position) => position < from || position > to);
         if (rest.length === 0) {
-            focusNext.current = items[0].id;
-            onChange({ items: [{ ...items[0], text: '', done: false }] });
+            focusNext.current = list[0].id;
+            commit([emptied(list[0])]);
         } else {
             focusNext.current = rest[Math.max(0, from - 1)].id;
-            onChange({ items: rest });
+            commit(rest);
         }
         setRange(null);
     };
@@ -175,6 +261,60 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
         }
         setRange(null);
         return false;
+    };
+
+    const keyIn = (id: string) => (event: KeyboardEvent<HTMLDivElement>) => {
+        const list = dataRef.current.items;
+        const index = list.findIndex((item) => item.id === id);
+        const item = list[index];
+        const caret = caretOf(event.currentTarget);
+        const modifier = event.ctrlKey || event.metaKey;
+        const up = event.key === 'ArrowUp';
+        const neighbour = list[index + (up || (event.key === 'Tab' && event.shiftKey) ? -1 : 1)];
+
+        if (event.shiftKey && !modifier && (up || event.key === 'ArrowDown') && caret && (up ? caret.atStart : caret.atEnd) && neighbour) {
+            // Starts the selection of several items with this one and its neighbour
+            event.preventDefault();
+            setRange({ anchor: index, head: index + (up ? -1 : 1) });
+            return true;
+        }
+        if (modifier && event.key.toLowerCase() === 'x' && !all && !range && caret && (caret.collapsed || caret.whole)) {
+            // No part of the text is selected (or all of it): the whole entry is cut, not only its text
+            event.preventDefault();
+            void navigator.clipboard?.writeText(item.text);
+            removeItems(index, index);
+            return true;
+        }
+        if (event.key === 'Backspace' && !item.text && list.length > 1) {
+            event.preventDefault();
+            remove(index);
+            return true;
+        }
+        if (!modifier && !event.shiftKey && (up || event.key === 'ArrowDown') && neighbour && caret?.collapsed && onEdgeLine(event.currentTarget, up ? 'up' : 'down')) {
+            event.preventDefault();
+            focusField(fields.current.get(neighbour.id), up ? 'end' : 'start');
+            return true;
+        }
+        if (event.key === 'Tab' && !modifier && neighbour) {
+            event.preventDefault();
+            focusField(fields.current.get(neighbour.id), 'start');
+            return true;
+        }
+        return false;
+    };
+
+    // Several lines: the first goes in at the caret, the others become the items after this one
+    const pasteIn = (id: string) => (text: string) => {
+        const lines = pastedLines(text);
+        if (lines.length < 2) return false;
+        document.execCommand('insertText', false, lines[0]);
+        const added = lines.slice(1).map((line) => ({ id: crypto.randomUUID(), text: line, done: false }));
+        focusNext.current = added[added.length - 1].id;
+        const list = dataRef.current.items;
+        const next = [...list];
+        next.splice(list.findIndex((item) => item.id === id) + 1, 0, ...added);
+        commit(next);
+        return true;
     };
 
     return (
@@ -218,59 +358,21 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
                     <span className='checklist__box' onMouseDown={(event) => event.preventDefault()}>
                         <TeaCheckbox checked={item.done} onChange={(done) => update(item.id, { done })} />
                     </span>
-                    {/* The copy of the text gives the field its size: it grows with its text, up to the width of the note, and wraps there */}
-                    <div className='checklist__field' data-text={item.text || 'Item'}>
-                        <textarea
-                            ref={(element) => {
-                                if (element) inputs.current.set(item.id, element);
-                                else inputs.current.delete(item.id);
-                            }}
+                    <div className='checklist__field'>
+                        <RichTextEditor
+                            {...rich}
+                            plain
                             className='checklist__text'
-                            rows={1}
                             placeholder='Item'
-                            spellCheck={false}
-                            value={item.text}
-                            onChange={(event) => update(item.id, { text: event.target.value })}
-                            onPaste={(event) => {
-                                const lines = pastedLines(event.clipboardData.getData('text'));
-                                if (lines.length < 2) return;
-                                event.preventDefault();
-                                const { selectionStart: from, selectionEnd: to } = event.currentTarget;
-                                const rest = [...lines];
-                                const first = item.text.slice(0, from) + rest.shift();
-                                const last = rest.pop() + item.text.slice(to);
-                                const added = [...rest, last].map((text) => ({ id: crypto.randomUUID(), text, done: false }));
-                                focusNext.current = added[added.length - 1].id;
-                                const next = [...items];
-                                next.splice(index, 1, { ...item, text: first }, ...added);
-                                onChange({ items: next });
+                            words={wordsOfItem(item)}
+                            registerEditor={(element) => {
+                                if (element) fields.current.set(item.id, element);
+                                else fields.current.delete(item.id);
                             }}
-                            onKeyDown={(event) => {
-                                const { selectionStart: from, selectionEnd: to } = event.currentTarget;
-                                const edge = event.key === 'ArrowUp' ? from === 0 && to === 0 : from === item.text.length && to === item.text.length;
-                                if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey && edge && items[index + (event.key === 'ArrowUp' ? -1 : 1)]) {
-                                    // Starts the selection of several items with this one and its neighbour
-                                    event.preventDefault();
-                                    setRange({ anchor: index, head: index + (event.key === 'ArrowUp' ? -1 : 1) });
-                                } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'x' && !all && !range && (from === to || (from === 0 && to === item.text.length))) {
-                                    // No part of the text is selected (or all of it): the whole entry is cut, not only its text
-                                    event.preventDefault();
-                                    void navigator.clipboard?.writeText(item.text);
-                                    removeItems(index, index);
-                                } else if (event.key === 'Enter') {
-                                    event.preventDefault();
-                                    addAfter(index);
-                                } else if (event.key === 'Backspace' && !item.text && items.length > 1) {
-                                    event.preventDefault();
-                                    remove(index);
-                                } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                                    const target = items[index + (event.key === 'ArrowUp' ? -1 : 1)];
-                                    if (target) {
-                                        event.preventDefault();
-                                        inputs.current.get(target.id)?.focus();
-                                    }
-                                }
-                            }}
+                            onWordsChange={(words) => setWords(item.id, words)}
+                            onEnter={() => addAfter(item.id)}
+                            onKeyDownFirst={keyIn(item.id)}
+                            onPasteText={pasteIn(item.id)}
                         />
                     </div>
                     {items.length > 1 && (
@@ -293,7 +395,7 @@ export const ChecklistBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBl
                     size='xs'
                     disableRipple
                     icon={<PlusIcon />}
-                    onClick={() => addAfter(items.length - 1)}
+                    onClick={() => addAfter(items[items.length - 1].id)}
                 >
                     Item
                 </TeaButton>
@@ -353,7 +455,7 @@ export const SeparatorLine = ({ data }: { data: iSeparatorData }) => {
 };
 
 // Nothing to edit here, the style and the text are chosen in the block customizer
-export const SeparatorBlock = ({ data, autoFocus, onAutoFocused }: Omit<iBlockContentProps<iSeparatorData>, 'onChange'>) => {
+export const SeparatorBlock = ({ data, autoFocus, onAutoFocused }: Omit<iBlockContentProps<iSeparatorData>, 'onChange' | 'rich'>) => {
     useAutoFocus(autoFocus, onAutoFocused, () => undefined);
 
     return (
@@ -363,89 +465,129 @@ export const SeparatorBlock = ({ data, autoFocus, onAutoFocused }: Omit<iBlockCo
     );
 };
 
-export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iTableData>) => {
+export const TableBlock = ({ data, rich, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iTableData>) => {
     const { rows } = data;
     const columns = rows[0]?.length ?? 1;
-    const cells = useRef(new Map<string, HTMLTextAreaElement>());
-    const tableRef = useRef<HTMLTableElement>(null);
+    const cells = useRef(new Map<string, HTMLDivElement>());
     const focusNext = useRef<string | null>(null);
-
-    // A cell grows with its text
-    const fit = () =>
-        cells.current.forEach((cell) => {
-            cell.style.height = 'auto';
-            cell.style.height = `${cell.scrollHeight}px`;
-        });
-    useLayoutEffect(fit);
-    useEffect(() => {
-        const table = tableRef.current;
-        if (!table) return;
-        // The width of the cells decides where a line breaks
-        const observer = new ResizeObserver(fit);
-        observer.observe(table);
-        return () => observer.disconnect();
-    }, []);
+    // Always the latest table: a key press can change it twice before the block is rendered again
+    const dataRef = useRef(data);
+    dataRef.current = data;
+    const commit = (next: iTableData) => {
+        dataRef.current = next;
+        onChange(next);
+    };
 
     useEffect(() => {
         if (focusNext.current) {
-            cells.current.get(focusNext.current)?.focus();
+            const cell = cells.current.get(focusNext.current);
+            if (cell) focusField(cell, 'end');
             focusNext.current = null;
         }
     });
-    useAutoFocus(autoFocus, onAutoFocused, () => cells.current.get('0:0')?.focus());
+    useAutoFocus(autoFocus, onAutoFocused, () => {
+        const cell = cells.current.get('0:0');
+        if (cell) focusField(cell, 'end');
+    });
 
-    const setCell = (row: number, column: number, value: string) =>
-        onChange({
-            rows: rows.map((cellsOfRow, r) =>
-                r === row ? cellsOfRow.map((cell, c) => (c === column ? value : cell)) : cellsOfRow,
-            ),
+    const wordsOfCell = (row: number, column: number): iWord[] => {
+        const key = `${row}:${column}`;
+        return data.words?.[key] ?? textWords(rows[row][column], `cell${key}`);
+    };
+
+    // Rows and columns that are gone take their formatting with them
+    const keptWords = (words: iTableData['words'], rowCount: number, columnCount: number) =>
+        words && Object.fromEntries(Object.entries(words).filter(([key]) => Number(key.split(':')[0]) < rowCount && Number(key.split(':')[1]) < columnCount));
+
+    const setCellWords = (row: number, column: number, typed: iWord[]) => {
+        const current = dataRef.current;
+        if (!current.rows[row]) return;
+        const words = normalizedWords(typed);
+        const key = `${row}:${column}`;
+        const old = current.words?.[key] ?? textWords(current.rows[row][column], `cell${key}`);
+        if (sameWords(old, words)) return;
+        commit({
+            rows: current.rows.map((cellsOfRow, r) => (r === row ? cellsOfRow.map((cell, c) => (c === column ? wordsText(words) : cell)) : cellsOfRow)),
+            words: { ...current.words, [key]: words },
         });
+    };
 
-    const addRow = () => onChange({ rows: [...rows, Array<string>(columns).fill('')] });
+    const addRow = () => commit({ ...dataRef.current, rows: [...dataRef.current.rows, Array<string>(columns).fill('')] });
 
     const { all, handlers } = useSelectAll(
         () => rows.map((row) => row.join('\t')).join('\n'),
-        () => onChange({ rows: rows.map((row) => row.map(() => '')) }),
+        () => commit({ rows: dataRef.current.rows.map((row) => row.map(() => '')) }),
     );
+
+    const keyIn = (r: number, c: number) => (event: KeyboardEvent<HTMLDivElement>) => {
+        const modifier = event.ctrlKey || event.metaKey;
+        if (modifier) return false;
+        const up = event.key === 'ArrowUp';
+        if (!event.shiftKey && (up || event.key === 'ArrowDown') && getSelection()?.isCollapsed && onEdgeLine(event.currentTarget, up ? 'up' : 'down')) {
+            const target = cells.current.get(`${r + (up ? -1 : 1)}:${c}`);
+            if (!target) return false;
+            event.preventDefault();
+            focusField(target, up ? 'end' : 'start');
+            return true;
+        }
+        if (event.key === 'Tab') {
+            const target = event.shiftKey
+                ? cells.current.get(c > 0 ? `${r}:${c - 1}` : `${r - 1}:${columns - 1}`)
+                : cells.current.get(c < columns - 1 ? `${r}:${c + 1}` : `${r + 1}:0`);
+            if (!target) return false;
+            event.preventDefault();
+            focusField(target, 'start');
+            return true;
+        }
+        return false;
+    };
+
+    // Lines go to the cells below, tabs (a spreadsheet) to the cells beside, the table grows
+    const pasteIn = (r: number, c: number) => (text: string) => {
+        const pieces = pastedLines(text).map((line) => line.split('\t'));
+        if (pieces.length < 2 && pieces[0].length < 2) return false;
+        const current = dataRef.current;
+        const width = Math.max(columns, c + Math.max(...pieces.map((p) => p.length)));
+        const next = current.rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]);
+        while (next.length < r + pieces.length) next.push(Array<string>(width).fill(''));
+        const words = { ...current.words };
+        pieces.forEach((piece, i) =>
+            piece.forEach((value, j) => {
+                next[r + i][c + j] = value;
+                delete words[`${r + i}:${c + j}`];
+            }),
+        );
+        commit({ rows: next, words });
+        return true;
+    };
 
     return (
         <div className={`table-block ${all ? 'table-block--all-selected' : ''}`} {...handlers}>
-            <table ref={tableRef}>
+            <table>
                 <tbody>
                     {rows.map((row, r) => (
                         <tr key={r}>
-                            {row.map((cell, c) => (
+                            {row.map((_, c) => (
                                 <td key={c}>
-                                    <textarea
-                                        rows={1}
-                                        ref={(element) => {
+                                    <RichTextEditor
+                                        {...rich}
+                                        plain
+                                        className='table-block__cell'
+                                        placeholder=''
+                                        words={wordsOfCell(r, c)}
+                                        registerEditor={(element) => {
                                             if (element) cells.current.set(`${r}:${c}`, element);
                                             else cells.current.delete(`${r}:${c}`);
                                         }}
-                                        spellCheck={false}
-                                        value={cell}
-                                        onChange={(event) => setCell(r, c, event.target.value)}
-                                        onPaste={(event) => {
-                                            // Lines go to the cells below, tabs (a spreadsheet) to the cells beside, the table grows
-                                            const lines = pastedLines(event.clipboardData.getData('text'));
-                                            const pieces = lines.map((line) => line.split('\t'));
-                                            if (pieces.length < 2 && pieces[0].length < 2) return;
-                                            event.preventDefault();
-                                            const { selectionStart: from, selectionEnd: to } = event.currentTarget;
-                                            pieces[0][0] = cell.slice(0, from) + pieces[0][0];
-                                            if (pieces[0].length === 1) pieces[0][0] += cell.slice(to);
-                                            const width = Math.max(columns, c + Math.max(...pieces.map((p) => p.length)));
-                                            const next = rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]);
-                                            while (next.length < r + pieces.length) next.push(Array<string>(width).fill(''));
-                                            pieces.forEach((piece, i) => piece.forEach((value, j) => (next[r + i][c + j] = value)));
-                                            onChange({ rows: next });
+                                        onWordsChange={(words) => setCellWords(r, c, words)}
+                                        onEnter={() => {
+                                            if (r === dataRef.current.rows.length - 1) {
+                                                addRow();
+                                                focusNext.current = `${r + 1}:${c}`;
+                                            } else focusField(cells.current.get(`${r + 1}:${c}`), 'start');
                                         }}
-                                        onKeyDown={(event) => {
-                                            if (event.key !== 'Enter') return;
-                                            event.preventDefault();
-                                            if (r === rows.length - 1) addRow();
-                                            focusNext.current = `${r + 1}:${c}`;
-                                        }}
+                                        onKeyDownFirst={keyIn(r, c)}
+                                        onPasteText={pasteIn(r, c)}
                                     />
                                 </td>
                             ))}
@@ -461,7 +603,7 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
                     variant='borderless'
                     size='xs'
                     disableRipple
-                    onClick={() => onChange({ rows: rows.map((row) => [...row, '']) })}
+                    onClick={() => commit({ ...data, rows: rows.map((row) => [...row, '']) })}
                 >
                     + Column
                 </TeaButton>
@@ -470,7 +612,7 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
                     size='xs'
                     disableRipple
                     disabled={rows.length === 1}
-                    onClick={() => onChange({ rows: rows.slice(0, -1) })}
+                    onClick={() => commit({ rows: rows.slice(0, -1), words: keptWords(data.words, rows.length - 1, columns) })}
                 >
                     - Row
                 </TeaButton>
@@ -479,7 +621,7 @@ export const TableBlock = ({ data, autoFocus, onAutoFocused, onChange }: iBlockC
                     size='xs'
                     disableRipple
                     disabled={columns === 1}
-                    onClick={() => onChange({ rows: rows.map((row) => row.slice(0, -1)) })}
+                    onClick={() => commit({ rows: rows.map((row) => row.slice(0, -1)), words: keptWords(data.words, rows.length, columns - 1) })}
                 >
                     - Column
                 </TeaButton>

@@ -70,46 +70,21 @@ $block-edge: 15px;
         }
     }
 
-    // The copy of the text is in the same grid cell as the field, so the field is as wide and high as the text
-    // that wraps in it: up to the width of the block, which is as wide as the note allows
     &__box {
         display: flex;
     }
 
     &__field {
-        display: grid;
         flex: 1;
         min-width: 4em;
-
-        &::after {
-            content: attr(data-text) ' ';
-            grid-area: 1 / 1;
-            padding: 3px 0;
-            line-height: 1.5;
-            overflow-wrap: anywhere;
-            visibility: hidden;
-            white-space: pre-wrap;
-        }
     }
 
-    &__text {
-        grid-area: 1 / 1;
-        width: 0;
-        min-width: 100%;
+    // The fields are editors of words like the ones of a text block
+    &__text.rich-text-editor {
+        min-height: calc(1.5em + 6px);
         padding: 3px 0;
-
-        background: transparent;
-        border: none;
-        color: var(--text-primary);
-        font: inherit;
         line-height: 1.5;
-        overflow: hidden;
         overflow-wrap: anywhere;
-        resize: none;
-
-        &:focus {
-            outline: none;
-        }
     }
 
     // Shown while the mouse is over its item
@@ -138,7 +113,7 @@ $block-edge: 15px;
 
 // Everything of the block is selected (Ctrl+A)
 .checklist--all-selected .checklist__text,
-.table-block--all-selected textarea {
+.table-block--all-selected .rich-text-editor {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
     border-radius: 3px;
 }
@@ -165,23 +140,12 @@ $block-edge: 15px;
         padding: 0;
         border: 1px solid var(--border-strong);
 
-        textarea {
-            display: block;
+        .rich-text-editor {
             box-sizing: border-box;
-            width: 100%;
+            min-height: calc(1.5em + 14px);
             padding: 7px 10px;
-            overflow: hidden;
             line-height: 1.5;
-            resize: none;
-
-            background: transparent;
-            border: none;
-            color: var(--text-primary);
-            font: inherit;
-
-            &:focus {
-                outline: none;
-            }
+            overflow-wrap: anywhere;
         }
     }
 

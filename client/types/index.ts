@@ -89,18 +89,22 @@ interface iBlockStyle {
 // What a block holds: text (words), or one of the components with data of their own
 type tBlockKind = 'text' | 'checklist' | 'table' | 'code' | 'separator';
 
+// text is always the plain text of words, the words hold the formatting (items from before it have none)
 interface iChecklistItem {
     id: string;
     text: string;
     done: boolean;
+    words?: iWord[];
 }
 
 interface iChecklistData {
     items: iChecklistItem[];
 }
 
+// rows are the plain text of the cells, words (by "row:column") the formatted words of the cells that have some
 interface iTableData {
     rows: string[][];
+    words?: Record<string, iWord[]>;
 }
 
 // How the line of a separator looks
@@ -369,6 +373,34 @@ const blockText = (block: iTextBlock): string => {
     return block.words.map((word) => word.text).join(' ');
 };
 
+// The plain text of words: a space between words, none around a line break
+const wordsText = (words: iWord[]): string =>
+    words.reduce((text, word, index) => {
+        const glue = index === 0 || word.text === '\n' || words[index - 1].text === '\n' ? '' : ' ';
+        return text + glue + word.text;
+    }, '');
+
+// The words of a plain text, with ids that stay the same for the same place so an editor does not redraw for nothing
+const textWords = (text: string, idPrefix: string): iWord[] => {
+    const words: iWord[] = [];
+    text.split('\n').forEach((line, row) => {
+        if (row > 0) words.push({ ...createWord('\n'), id: `${idPrefix}:n${row}` });
+        line
+            .split(/\s+/)
+            .filter(Boolean)
+            .forEach((word, index) => words.push({ ...createWord(word), id: `${idPrefix}:${row}.${index}` }));
+    });
+    return words;
+};
+
+// Everything a block shows as text (also of the components), for the preview and the search of a note
+const contentText = (block: iTextBlock): string => {
+    if (block.kind === 'checklist') return (block.data as iChecklistData).items.map((item) => item.text).join(' ');
+    if (block.kind === 'table') return (block.data as iTableData).rows.map((row) => row.join(' ')).join(' ');
+    if (block.kind === 'separator') return '';
+    return wordsText(block.words);
+};
+
 // A block without anything in it, deleting it needs no trash. A separator has no text but is a choice, it is never blank
 const isBlockBlank = (block: iTextBlock): boolean => {
     if (block.kind === 'separator') return false;
@@ -599,6 +631,9 @@ export {
     HYPERLINKS_ENABLED,
 
     blockText,
+    contentText,
+    textWords,
+    wordsText,
     isBlockBlank,
     createBlock,
     cloneBlock,
