@@ -250,7 +250,6 @@ const useSync = ({
                     snapshot.folders,
                     results.folders.items,
                 );
-                console.log('DBG apply', JSON.stringify({ snap: snapshot.notes.map((n) => n.id.slice(0, 6)), cur: current.notes.map((n) => n.id.slice(0, 6)), res: assembled.notes.map((n) => n.id.slice(0, 6)), merged: mergedNotes.map((n) => n.id.slice(0, 6)) }));
                 const next = { ...current, notes: mergedNotes, folders: mergedFolders };
                 // Only overwrite settings and presets if they were not changed while saving
                 const syncedSettings = results.settings.items[0];
