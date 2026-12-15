@@ -193,6 +193,7 @@ const useSync = ({
         },
         collections: COLLECTIONS,
         version: META_VERSION,
+        trustStamps: true,
         storedMeta,
         initialSeed: freshInstall ? () => seedOf(latest.current.state) : undefined,
         tracked,
