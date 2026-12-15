@@ -110,6 +110,19 @@ const useAutoFocus = (autoFocus: boolean | undefined, onAutoFocused: (() => void
     }, [autoFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 };
 
+// For when the clipboard API is refused: a hidden field takes the text, then the focus goes back
+const copyWithField = (text: string) => {
+    const before = document.activeElement as HTMLElement | null;
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(field);
+    field.select();
+    document.execCommand('copy');
+    field.remove();
+    before?.focus?.();
+};
+
 // Ctrl/Cmd+A selects the text of the whole block (every field), which then can be copied, cut or deleted at once
 const useSelectAll = (text: () => string, clear: () => void) => {
     const [all, setAll] = useState(false);
@@ -245,6 +258,15 @@ export const ChecklistBlock = ({ data, rich, autoFocus, onAutoFocused, onChange 
     const rangeKey = (event: KeyboardEvent<HTMLElement>): boolean => {
         if (!range) return false;
         const modifier = event.ctrlKey || event.metaKey;
+        if (modifier && ['c', 'x'].includes(event.key.toLowerCase()) && navigator.clipboard?.writeText) {
+            // Not left to the copy event: browsers skip it when the caret is collapsed, which it is during a range
+            event.preventDefault();
+            event.stopPropagation();
+            const text = pickedText();
+            void navigator.clipboard.writeText(text).catch(() => copyWithField(text));
+            if (event.key.toLowerCase() === 'x') removeItems(first, last);
+            return true;
+        }
         if (['Control', 'Meta', 'Shift', 'Alt'].includes(event.key) || (modifier && ['c', 'x'].includes(event.key.toLowerCase()))) return true;
         if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
             event.preventDefault();
