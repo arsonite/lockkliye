@@ -121,6 +121,8 @@ const seedOf = (state: iNotesState): Record<string, tSeed> => {
 // button of the sidebar) is still there. It asks the server first, so what was changed on another device is pulled as well
 const IDLE_BEFORE_SAVE = 3000;
 const LONGEST_WITHOUT_SAVE = 30_000;
+// How often the server is asked whether another device changed something (a few bytes per row of folders, notes, settings and presets)
+const CHECK_INTERVAL = 3000;
 
 // Syncs the notes: by itself when the editing stopped, or by hand with Ctrl+S
 const useSync = ({
@@ -188,7 +190,9 @@ const useSync = ({
         },
         // Every change of a block or word also changes its note, so the notes, folders, settings and presets say it all
         consistency: {
-            enabled: state.blockWhenOutOfSync !== false,
+            enabled: true,
+            block: state.blockWhenOutOfSync !== false,
+            interval: CHECK_INTERVAL,
             collections: [folderCollection, noteCollection, settingsCollection, presetCollection],
         },
         collections: COLLECTIONS,
