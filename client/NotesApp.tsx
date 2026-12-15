@@ -79,6 +79,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         window.scrollTo(0, 0);
     }, [mobile, sheetOpen]);
+    // Where inert is not supported (Safari before 15.5) the keyboard would still type into the blocked page
+    useEffect(() => {
+        if (store.outOfSync && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }, [store.outOfSync]);
     // The workspace belongs to the note that is shown, it is closed when another one is opened
     const [workspaceOpen, setWorkspaceOpen] = useState(false);
     // The trash of the note takes the place of the workspace, only one of them is beside the note
