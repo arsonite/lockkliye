@@ -18,7 +18,6 @@ from .Note import Note
 
 # One undo step of a note
 class NoteHistory(HSDBModel):
-    user_id = HSDBAttribute(str, required=True, description='The user the entry belongs to, set by the server (homepie user id)')
     description = HSDBAttribute(str, required=True)
     note        = HSDBRelation.ManyToOne(Note, required=True)
     rev         = HSDBAttribute(int, required=True, description='Save timestamp (ms), changes whenever the row is written by a client')

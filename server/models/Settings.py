@@ -15,7 +15,6 @@ from teatype.db.hsdb.core import HSDBAttribute, HSDBModel
 
 # There is only one row. The saved block styles are BlockPreset entries pointing to it.
 class Settings(HSDBModel):
-    user_id = HSDBAttribute(str, required=True, description='The user the entry belongs to, set by the server (homepie user id)')
     accent_color       = HSDBAttribute(str,  description='Hex color of the accents, orange when empty')
     anchor_style       = HSDBAttribute(str,  description='JSON of the look of an anchored word: line (dashed, solid) and bold')
     block_gap          = HSDBAttribute(int,  description='Space between two blocks in px, 7 when left out')

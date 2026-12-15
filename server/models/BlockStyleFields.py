@@ -15,7 +15,6 @@ from teatype.db.hsdb.core import HSDBAttribute, HSDBModel
 
 # Columns of a block style, shared by Block and BlockPreset. Empty strings and -1 stand for "not set".
 class BlockStyleFields(HSDBModel):
-    user_id = HSDBAttribute(str, required=True, description='The user the entry belongs to, set by the server (homepie user id)')
     background_color    = HSDBAttribute(str,  required=True)
     background_gradient = HSDBAttribute(str,  required=True)
     border_color        = HSDBAttribute(str,  required=True)

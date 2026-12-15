@@ -19,7 +19,6 @@ from .Note import Note
 
 # Empty strings stand for "not set"
 class Word(HSDBModel):
-    user_id = HSDBAttribute(str, required=True, description='The user the entry belongs to, set by the server (homepie user id)')
     anchor        = HSDBRelation.ManyToOne(Note) # Optional, the anchor note a word opens
     block         = HSDBRelation.ManyToOne(Block, required=True)
     bold          = HSDBAttribute(bool, required=True)
