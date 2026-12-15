@@ -1,13 +1,17 @@
 // Network first with the cache as fallback: the app opens offline, and an online start never shows an old build
-const CACHE = 'lockkliye-shell';
+const CACHE = 'lockkliye-shell-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+// Older caches are dropped: they may hold data of the API, which must never be kept where another login could get it
+self.addEventListener('activate', (event) =>
+    event.waitUntil(caches.keys().then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name)))).then(() => self.clients.claim())),
+);
 
 self.addEventListener('fetch', (event) => {
     const { request } = event;
-    // The sync server runs on another port, so it is a different origin and never touched here
-    if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) {
+    const url = new URL(request.url);
+    // The data (and who is logged in) is never served from the cache: it belongs to one user and an old state would look real
+    if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.includes('/hsdb/') || url.pathname.startsWith('/_homepie/')) {
         return;
     }
     event.respondWith(

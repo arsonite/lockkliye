@@ -18,6 +18,7 @@ from .Folder import Folder
 
 # The text itself lives in Block entries that point back to the note
 class Note(HSDBModel):
+    user_id = HSDBAttribute(str, required=True, description='The user the entry belongs to, set by the server (homepie user id)')
     created_ms  = HSDBAttribute(int,  required=True)
     folder      = HSDBRelation.ManyToOne(Folder) # Optional, left out for a note without folder
     is_anchor   = HSDBAttribute(bool, description='Words of other notes can point to an anchor note')

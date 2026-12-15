@@ -13,6 +13,9 @@
  * all copies or substantial portions of the Software.
  */
 
+// Utility
+import { scopedName } from '@teatype/sync';
+
 // Tools
 import { isHidden } from '@/tools/trash';
 
@@ -21,11 +24,11 @@ import type { iNote } from '@/types';
 
 // The note that was open last is kept in localStorage as well: it is written at once, the saved data only after a pause,
 // and a phone that closes the page quickly loses the pause
-const ACTIVE_NOTE_KEY = 'lockkliye-active-note';
+const ACTIVE_NOTE_KEY = () => scopedName('lockkliye-active-note');
 
 const readActiveNoteId = (): string | null => {
     try {
-        return localStorage.getItem(ACTIVE_NOTE_KEY);
+        return localStorage.getItem(ACTIVE_NOTE_KEY());
     } catch {
         return null;
     }
@@ -34,7 +37,7 @@ const readActiveNoteId = (): string | null => {
 const writeActiveNoteId = (noteId: string | null): void => {
     try {
         if (noteId) {
-            localStorage.setItem(ACTIVE_NOTE_KEY, noteId);
+            localStorage.setItem(ACTIVE_NOTE_KEY(), noteId);
         }
     } catch {
         // Private mode or a full storage: the saved data still has it

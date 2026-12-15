@@ -19,6 +19,7 @@ from pathlib import Path
 # Third-party imports
 from teatype.io import env, path
 from teatype.logging import log
+from teatype.db.hsdb.tenancy import signed_header_owner
 from teatype.modulo.hsdb import hsdb
 
 # Local imports
@@ -38,6 +39,9 @@ MODELS = [
     Word]
 PORT = int(env.get('LOCKKLIYE_PORT', 8765)) # The vite dev server proxies /hsdb to this port (vite.config.ts)
 # Browser origins that may call the server directly, the browser normally goes through the vite proxy (same origin)
+# Who is asking: every request carries an identity assertion that homepie's auth server signed and nginx forwarded. Without a
+# valid one the server answers 401, and a user only ever reaches the entries of their own id (see teatype.db.hsdb.tenancy)
+ASSERTION_KEY_FILE = env.get('HOMEPIE_ASSERTION_KEY_FILE', '/var/lib/homepie/secrets/assertion.key')
 CORS_ORIGINS = env.get('LOCKKLIYE_CORS_ORIGINS', r'https?://(localhost|127\.0\.0\.1)(:\d+)?')
 
 # Zipped copies of the data (the JSON files of hsdb), so a bad sync of a client can be undone. The server keeps no history
@@ -67,10 +71,10 @@ def _backup_loop():
         threading.Event().wait(BACKUP_INTERVAL_SECONDS)
 
 if __name__ == '__main__':
-    db = hsdb.init(DB_NAME, models=MODELS, port=PORT, cors_origins=CORS_ORIGINS)
+    db = hsdb.init(DB_NAME, models=MODELS, port=PORT, cors_origins=CORS_ORIGINS, tenancy=signed_header_owner(ASSERTION_KEY_FILE))
     if not db.server:
         raise SystemExit(f'"{DB_NAME}" is already hosted by another process')
 
-    log(f'Counts: { {name: db.count(name) for name in db.models} }')
+    log(f'Counts: { db.server.counts() }')
     threading.Thread(target=_backup_loop, name='backup', daemon=True).start()
     db.server.join() # Blocks until Ctrl+C, the server lives in this process

@@ -21,6 +21,7 @@ import ReactDOM from 'react-dom/client';
 import NotesApp from './client/NotesApp';
 
 // Utility
+import { loadIdentity } from '@teatype/sync';
 import { lockGestures, pinViewport } from '@teatype/toolkit/gestures';
 
 // Style
@@ -33,11 +34,14 @@ lockGestures();
 pinViewport();
 // With the page under the status bar, the body is as high as the screen
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-    <React.StrictMode>
-        <NotesApp />
-    </React.StrictMode>,
-);
+// The local copy of the data belongs to the logged in user, so who that is must be known before anything reads it
+void loadIdentity().then(() => {
+    ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+        <React.StrictMode>
+            <NotesApp />
+        </React.StrictMode>,
+    );
+});
 
 // Lets the browser start the app without a connection, only in a build: a dev server is not meant to be cached
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
