@@ -177,16 +177,29 @@ export const TextBlockComponent = ({
         const block = blockRef.current;
         if (!showStyleMenu || !menu || !block) return;
         const blockRect = block.getBoundingClientRect();
-        // Not the rect, that is scaled by the opening animation
-        const { offsetWidth: width, offsetHeight: height } = menu;
-        const at =
-            menuPoint === 'center'
-                ? { x: (window.innerWidth - width) / 2, y: (window.innerHeight - height) / 2 }
-                : (menuPoint ?? { x: blockRect.left + 8, y: blockRect.top + 40 });
-        const x = Math.max(8, Math.min(at.x, window.innerWidth - width - 8));
-        const y = Math.max(8, Math.min(at.y, window.innerHeight - height - 8));
-        menu.style.left = `${x}px`;
-        menu.style.top = `${y}px`;
+        const place = () => {
+            // Not the rect, that is scaled by the opening animation
+            const { offsetWidth: width, offsetHeight: height } = menu;
+            const at =
+                menuPoint === 'center'
+                    ? { x: (window.innerWidth - width) / 2, y: (window.innerHeight - height) / 2 }
+                    : (menuPoint ?? { x: blockRect.left + 8, y: blockRect.top + 40 });
+            // A comfortable distance to the edges: the mouse has to travel there, and nothing may end up under the screen border
+            const edge = 16;
+            const x = Math.max(edge, Math.min(at.x, window.innerWidth - width - edge));
+            const y = Math.max(edge, Math.min(at.y, window.innerHeight - height - edge));
+            menu.style.left = `${x}px`;
+            menu.style.top = `${y}px`;
+        };
+        place();
+        // Choosing a border or a custom color adds rows, the menu grows and must not grow out of the window
+        const observer = new ResizeObserver(place);
+        observer.observe(menu);
+        window.addEventListener('resize', place);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', place);
+        };
     }, [showStyleMenu, menuPoint]);
 
     // Close style menu on outside click
