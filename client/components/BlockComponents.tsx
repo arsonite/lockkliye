@@ -22,7 +22,9 @@ import { TeaCheckbox } from '@teatype/components';
 
 // Types
 import { SEPARATOR_SIZES, SEPARATOR_WIDTHS, textWords, wordsText } from '@/types';
-import type { iChecklistData, iChecklistItem, iSeparatorData, iTableData, iWord, tFormatMode, tSeparatorStyle } from '@/types';
+import type { iChecklistData, iChecklistItem, iSeparatorData, iTableData, iTimerData, iTimerEntry, iWord, tFormatMode, tSeparatorStyle } from '@/types';
+import { DEFAULT_TIMER_MS } from '@/types';
+import { formatDuration, parseDuration, primeAlerts, stateOf, useNow } from '@/tools/timers';
 import RichTextEditor from '@/components/RichTextEditor';
 import { TeaButton } from '@teatype/components';
 
@@ -51,7 +53,7 @@ interface iBlockContentProps<T> {
 const pastedLines = (text: string): string[] => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
 
 // The words of an item, one that was never formatted has none stored
-const wordsOfItem = (item: iChecklistItem): iWord[] => item.words ?? textWords(item.text, item.id);
+const wordsOfItem = (item: iChecklistItem | iTimerEntry): iWord[] => item.words ?? textWords(item.text, item.id);
 
 // An editor with nothing in it reports one empty word, a field stores none
 const normalizedWords = (words: iWord[]): iWord[] => (words.length === 1 && !words[0].text ? [] : words);
@@ -420,6 +422,154 @@ export const ChecklistBlock = ({ data, rich, autoFocus, onAutoFocused, onChange 
                     onClick={() => addAfter(items[items.length - 1].id)}
                 >
                     Item
+                </TeaButton>
+            </div>
+        </div>
+    );
+};
+
+// The length of a timer is typed while it has not been started
+const DurationField = ({ value, onChange }: { value: number; onChange: (ms: number) => void }) => {
+    const [text, setText] = useState(formatDuration(value));
+    useEffect(() => setText(formatDuration(value)), [value]);
+    const commit = () => {
+        const ms = parseDuration(text);
+        if (ms) onChange(ms);
+        else setText(formatDuration(value));
+    };
+    return (
+        <input
+            className='timer__duration'
+            value={text}
+            inputMode='numeric'
+            title='Length: minutes, or minutes:seconds, or hours:minutes:seconds'
+            aria-label='Length of the timer'
+            onChange={(event) => setText(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+        />
+    );
+};
+
+// Timers with a label each, for things that are done at the same time: every one is set, started on its own and counts
+// down until it is over, then its entry is greyed out and struck through
+export const TimerBlock = ({ data, rich, autoFocus, onAutoFocused, onChange }: iBlockContentProps<iTimerData>) => {
+    const { items } = data;
+    const fields = useRef(new Map<string, HTMLDivElement>());
+    const focusNext = useRef<string | null>(null);
+    const dataRef = useRef(data);
+    dataRef.current = data;
+    const running = items.some((item) => item.endsAt !== undefined);
+    const now = useNow(running);
+
+    const commit = (next: iTimerEntry[]) => {
+        dataRef.current = { ...dataRef.current, items: next };
+        onChange(dataRef.current);
+    };
+    const update = (id: string, patch: Partial<iTimerEntry>) =>
+        commit(dataRef.current.items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+
+    useEffect(() => {
+        if (focusNext.current) {
+            const field = fields.current.get(focusNext.current);
+            if (field) focusField(field, 'end');
+            focusNext.current = null;
+        }
+    });
+    useAutoFocus(autoFocus, onAutoFocused, () => {
+        const field = fields.current.get(items[0]?.id);
+        if (field) focusField(field, 'end');
+    });
+
+    const setWords = (id: string, typed: iWord[]) => {
+        const item = dataRef.current.items.find((candidate) => candidate.id === id);
+        const words = normalizedWords(typed);
+        if (!item || sameWords(wordsOfItem(item), words)) return;
+        update(id, { words, text: wordsText(words) });
+    };
+
+    const addAfter = (id: string) => {
+        const list = dataRef.current.items;
+        const added = { id: crypto.randomUUID(), text: '', durationMs: list[list.findIndex((item) => item.id === id)]?.durationMs ?? DEFAULT_TIMER_MS };
+        focusNext.current = added.id;
+        const next = [...list];
+        next.splice(list.findIndex((item) => item.id === id) + 1, 0, added);
+        commit(next);
+    };
+
+    const remove = (index: number) => {
+        const list = dataRef.current.items;
+        if (list.length === 1) return;
+        focusNext.current = list[index === 0 ? 1 : index - 1].id;
+        commit(list.filter((_, position) => position !== index));
+    };
+
+    const keyIn = (id: string) => (event: KeyboardEvent<HTMLDivElement>) => {
+        const list = dataRef.current.items;
+        const index = list.findIndex((item) => item.id === id);
+        if (event.key === 'Backspace' && !list[index].text && list.length > 1) {
+            event.preventDefault();
+            remove(index);
+            return true;
+        }
+        return false;
+    };
+
+    return (
+        <div className='timer'>
+            {items.map((item, index) => {
+                const state = stateOf(item, now);
+                return (
+                    <div key={item.id} className={`timer__item timer__item--${state}`}>
+                        <div className='timer__field'>
+                            <RichTextEditor
+                                {...rich}
+                                plain
+                                className='timer__text'
+                                placeholder='What is it for'
+                                words={wordsOfItem(item)}
+                                registerEditor={(element) => {
+                                    if (element) fields.current.set(item.id, element);
+                                    else fields.current.delete(item.id);
+                                }}
+                                onWordsChange={(words) => setWords(item.id, words)}
+                                onEnter={() => addAfter(item.id)}
+                                onKeyDownFirst={keyIn(item.id)}
+                            />
+                        </div>
+                        {state === 'idle' ? (
+                            <DurationField value={item.durationMs} onChange={(durationMs) => update(item.id, { durationMs })} />
+                        ) : (
+                            <span className='timer__clock' role='timer'>
+                                {state === 'over' ? 'Over' : formatDuration(item.endsAt! - now)}
+                            </span>
+                        )}
+                        <TeaButton
+                            variant='borderless'
+                            size='xs'
+                            disableRipple
+                            className='timer__toggle'
+                            onClick={() => {
+                                if (state !== 'idle') return update(item.id, { endsAt: undefined });
+                                primeAlerts();
+                                update(item.id, { endsAt: Date.now() + item.durationMs });
+                            }}
+                        >
+                            {state === 'idle' ? 'Start' : state === 'running' ? 'Stop' : 'Reset'}
+                        </TeaButton>
+                        {items.length > 1 && (
+                            <TeaButton variant='borderless' size='xs' disableRipple className='timer__remove' title='Remove timer' onClick={() => remove(index)}>
+                                <XIcon width='1em' height='1em' />
+                            </TeaButton>
+                        )}
+                    </div>
+                );
+            })}
+            <div className='timer__actions'>
+                <TeaButton variant='borderless' size='xs' disableRipple icon={<PlusIcon />} onClick={() => addAfter(items[items.length - 1].id)}>
+                    Timer
                 </TeaButton>
             </div>
         </div>

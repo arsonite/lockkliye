@@ -24,11 +24,13 @@ import {
     ArchiveIcon,
     FolderIcon,
     LockIcon,
+    TimerIcon,
     NoteIcon,
     PencilIcon,
     PinIcon,
     PlusIcon,
     SettingsIcon,
+    QuickAccessIcon,
     TemplateIcon,
     TransferIcon,
     TrashIcon,
@@ -41,6 +43,7 @@ import { TeaButton, TeaModal, TeaSidebar } from '@teatype/components';
 // Utility
 import { descendantIds, folderPath } from '@/tools/folderTree';
 import { isLocked } from '@/tools/lock';
+import { hasRunningTimer, useNow } from '@/tools/timers';
 import { TRASH_DAYS, daysLeft } from '@/tools/trash';
 import { DEFAULT_SORT, SORT_MODES, arrangeNotes } from '@/tools/sorting';
 
@@ -96,6 +99,7 @@ interface iSidebarProps {
     onRestoreFolder: (folderId: string) => void;
     onDeleteFolderPermanently: (folderId: string) => void;
     onOpenSettings: () => void;
+    onOpenQuickAccess?: () => void;
     rememberFolderStates: boolean; // Folders stay open or closed (saved with the folder), otherwise only until a reload
     onCloseSettings: () => void;
     onSetPin: (noteId: string, pin: tPin | undefined) => void;
@@ -171,6 +175,7 @@ export const Sidebar = ({
     onRestoreFolder,
     onDeleteFolderPermanently,
     onOpenSettings,
+    onOpenQuickAccess,
     rememberFolderStates,
     onCloseSettings,
     onSetPin,
@@ -179,6 +184,7 @@ export const Sidebar = ({
     onOrderNotes,
 }: iSidebarProps) => {
     const notes = allNotes.filter((note) => !note.isTemplate);
+    const now = useNow(allNotes.some((note) => hasRunningTimer(note, Date.now())));
     const templates = arrangeNotes(allNotes.filter((note) => note.isTemplate), 'title');
     const activeNote = allNotes.find((note) => note.id === activeNoteId);
     const [space, setSpace] = useState<tSpace>(activeNote?.isTemplate ? 'templates' : 'notes');
@@ -271,7 +277,7 @@ export const Sidebar = ({
     const isNoteEmpty = (note: iNote): boolean => {
         return (
             (!isLocked(note) || locksOpen) &&
-            (note.blocks.length === 0 || (note.blocks.length === 1 && !contentText(note.blocks[0]).trim() && note.blocks[0].kind !== 'separator'))
+            (note.blocks.length === 0 || (note.blocks.length === 1 && !contentText(note.blocks[0]).trim() && !['separator', 'timer'].includes(note.blocks[0].kind ?? '')))
         );
     };
 
@@ -808,6 +814,11 @@ export const Sidebar = ({
                 <div className='tea-sidebar-item__header'>
                     <span className='tea-sidebar-item__title'>
                         {dirtyNoteIds.has(note.id) && <span className='sync-dot' title={`Not saved yet (${shortcutText('save')})`} />}
+                        {hasRunningTimer(note, now) && (
+                            <span className='sidebar-row__anchor sidebar-row__anchor--timer' title='A timer is running'>
+                                <TimerIcon />
+                            </span>
+                        )}
                         {note.pinned && (
                             <span
                                 className='sidebar-row__anchor'
@@ -1089,6 +1100,19 @@ export const Sidebar = ({
             >
                 {trashedNotes.length + trashedFolders.length > 0 ? `Trash (${trashedNotes.length + trashedFolders.length})` : 'Trash'}
             </TeaButton>
+
+            {onOpenQuickAccess && (
+                <TeaButton
+                    variant='borderless'
+                    fullWidth
+                    align='start'
+                    icon={<QuickAccessIcon />}
+                    onClick={onOpenQuickAccess}
+                    title={`Quick access (${shortcutText('quickAccess')})`}
+                >
+                    Quick access
+                </TeaButton>
+            )}
 
             <TeaButton
                 variant='borderless'

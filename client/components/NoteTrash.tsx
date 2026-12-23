@@ -34,6 +34,7 @@ const KIND_LABELS: Record<tBlockKind, string> = {
     table: 'Table',
     code: 'Code block',
     separator: 'Separator',
+    timer: 'Timers',
 };
 
 interface iNoteTrashProps {

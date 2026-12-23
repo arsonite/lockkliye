@@ -21,8 +21,9 @@ import { TeaDatePicker, TeaTimePicker } from '@teatype/components';
 import { applyFormatMode } from '@/components/WordComponent';
 import LinkModal from '@/components/LinkModal';
 import { findDate, formatDate, type iFoundDate } from '@/tools/dates';
-import { DEFAULT_LIST_OPTIONS, convertPastedLists, decoratorOf, isIndent as isIndentWord, nextLineStart, shiftedItem } from '@/tools/lists';
+import { CHECKBOX_DONE, CHECKBOX_OPEN, DEFAULT_LIST_OPTIONS, convertPastedLists, decoratorOf, isCheckbox, isIndent as isIndentWord, nextLineStart, shiftedItem } from '@/tools/lists';
 import { shortcutOf } from '@/tools/shortcuts';
+import useLongPress from '@/hooks/useLongPress';
 import { findTime, formatTime, type iFoundTime } from '@/tools/times';
 
 // Types
@@ -32,6 +33,102 @@ import { createWord, HYPERLINKS_ENABLED, iListOptions, iWord, iWordFormat, tForm
 const PICKED_MODES: tFormatMode[] = ['color', 'highlight', 'anchor'];
 
 // Marks the caret in a copy of the text, a character that is not typed
+// The state of every checkbox line: the box is a word at the start of a line, after the indentation
+const checkboxLines = (wordList: iWord[]): ('open' | 'done' | null)[] => {
+    const states: ('open' | 'done' | null)[] = [];
+    let atStart = true;
+    let state: 'open' | 'done' | null = null;
+    wordList.forEach((word) => {
+        if (word.text === '\n') {
+            atStart = true;
+            state = null;
+        } else if (atStart && isIndentWord(word.text)) {
+            states.push(null);
+        } else {
+            if (atStart && isCheckbox(word.text)) state = word.text === CHECKBOX_DONE ? 'done' : 'open';
+            atStart = false;
+            states.push(state);
+        }
+    });
+    return states;
+};
+
+// What the boxes of the words look like, only a change of it needs the editor to be drawn again
+const checkboxSignature = (wordList: iWord[]): string => {
+    let atStart = true;
+    let signature = '';
+    wordList.forEach((word) => {
+        if (word.text === '\n') atStart = true;
+        else if (atStart && !isIndentWord(word.text)) {
+            atStart = false;
+            if (isCheckbox(word.text)) signature += word.text;
+        }
+    });
+    return signature;
+};
+
+const textLengthOf = (node: Node): number => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent?.length ?? 0;
+    if (node.nodeName === 'BR') return 1;
+    return Array.from(node.childNodes).reduce((sum, child) => sum + textLengthOf(child), 0);
+};
+
+// The caret as a count of characters from the start of the editor (a line break counts one), null if it is not in there
+const caretOffsetIn = (root: HTMLElement): number | null => {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+    const { anchorNode, anchorOffset } = selection;
+    if (!anchorNode || !root.contains(anchorNode)) return null;
+    let total = 0;
+    const walk = (node: Node): boolean => {
+        if (node === anchorNode) {
+            if (node.nodeType === Node.TEXT_NODE) total += anchorOffset;
+            else for (let i = 0; i < anchorOffset; i++) total += textLengthOf(node.childNodes[i]);
+            return true;
+        }
+        if (node.nodeType === Node.TEXT_NODE || node.nodeName === 'BR') {
+            total += textLengthOf(node);
+            return false;
+        }
+        return Array.from(node.childNodes).some(walk);
+    };
+    walk(root);
+    return total;
+};
+
+const placeCaretAtOffset = (root: HTMLElement, offset: number) => {
+    let left = Math.max(0, offset);
+    const range = document.createRange();
+    const walk = (node: Node): boolean => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            const length = node.textContent?.length ?? 0;
+            if (left <= length) {
+                range.setStart(node, left);
+                return true;
+            }
+            left -= length;
+            return false;
+        }
+        if (node.nodeName === 'BR') {
+            if (left === 0) {
+                range.setStartBefore(node);
+                return true;
+            }
+            left -= 1;
+            return false;
+        }
+        return Array.from(node.childNodes).some(walk);
+    };
+    if (walk(root)) range.collapse(true);
+    else {
+        range.selectNodeContents(root);
+        range.collapse(false);
+    }
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+};
+
 const CARET_MARK = '\uE000';
 // Marks the ends of a selection in a copy of the editor
 const SELECTION_START = '\uE001';
@@ -233,11 +330,23 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
             return '';
         }
 
+        const lines = checkboxLines(wordList);
+        let lineIdx = -1;
         return wordList
             .map((word, idx) => {
                 if (word.text === '\n') {
                     return '<br>';
                 }
+                lineIdx++;
+                const boxState = lines[lineIdx];
+                const isBox = isCheckbox(word.text) && boxState !== null && (idx === 0 || wordList[idx - 1].text === '\n' || isIndentWord(wordList[idx - 1].text));
+                if (isBox) {
+                    // The space after the box is always there, so that text typed after it is a word of its own. At the end of
+                    // a line it is a fixed one, a normal space would not be shown there.
+                    const last = idx === wordList.length - 1 || wordList[idx + 1].text === '\n';
+                    return `<span data-word-id="${word.id}" class="rich-text-editor__word rich-text-editor__checkbox rich-text-editor__checkbox--${boxState}">${word.text}</span>${last ? '&nbsp;' : ' '}`;
+                }
+                const doneClass = boxState === 'done' ? ' rich-text-editor__done' : '';
 
                 if (word.text === '\t') {
                     return `<span data-word-id="${word.id}" class="rich-text-editor__tab">\t</span>`;
@@ -269,15 +378,15 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 const isTime = !isDate && findTime(word.text) !== null;
                 const dateClass = isDate ? ' rich-text-editor__date' : isTime ? ' rich-text-editor__time' : '';
                 const title = isDate
-                    ? ' title="Ctrl+click to open the calendar"'
+                    ? ' title="Ctrl+click or long press to open the calendar"'
                     : isTime
-                      ? ' title="Ctrl+click to open the clock"'
+                      ? ' title="Ctrl+click or long press to open the clock"'
                       : hyperlinkTitle || anchorTitle;
 
                 if (styleStr || linkClass || anchorClass || isDate || isTime) {
-                    return `<span data-word-id="${word.id}" class="rich-text-editor__word${linkClass}${anchorClass}${dateClass}"${title} style="${styleStr}">${word.text}</span>${space}`;
+                    return `<span data-word-id="${word.id}" class="rich-text-editor__word${linkClass}${anchorClass}${dateClass}${doneClass}"${title} style="${styleStr}">${word.text}</span>${space}`;
                 }
-                return `<span data-word-id="${word.id}" class="rich-text-editor__word">${word.text}</span>${space}`;
+                return `<span data-word-id="${word.id}" class="rich-text-editor__word${doneClass}">${word.text}</span>${space}`;
             })
             .join('');
     }, []);
@@ -717,7 +826,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         // A "-" or "*" at the start of a line (after its indentation) followed by text is a bullet, shown with the chosen
         // decorator of its level
         const convertedWords = newWords.map((word, idx) => {
-            if (plain || !/^[-*]$/.test(word.text)) return word;
+            if (plain || !/^([-*]|\[[oO0xX]?\])$/.test(word.text)) return word;
             let start = idx;
             while (start > 0 && isIndentWord(newWords[start - 1].text)) start--;
             const next = newWords[idx + 1];
@@ -727,9 +836,24 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
             return decorator ? { ...word, text: decorator } : word;
         });
 
+        const redraw = !plain && checkboxSignature(convertedWords) !== checkboxSignature(wordsRef.current);
+        const caret = redraw ? caretOffsetIn(editorRef.current) : null;
+        // A typed marker ("[O]") is shorter as a box, the caret moves with the text before it
+        const shift = convertedWords.reduce((sum, word, i) => sum + word.text.length - newWords[i].text.length, 0);
+
         emit(convertedWords);
 
-        // Don't restore cursor here - let the content update naturally
+        // A box that came or went, or was ticked, is drawn from the words
+        if (redraw) {
+            const editor = editorRef.current;
+            editor.innerHTML = renderedHtmlRef.current;
+            if (caret !== null) {
+                // The words have no empty line at their end, the caret can be in one: it is kept with line breaks
+                const missing = caret + shift - textLengthOf(editor);
+                if (missing > 0) editor.insertAdjacentHTML('beforeend', '<br>'.repeat(missing + 1));
+                placeCaretAtOffset(editor, caret + shift);
+            }
+        }
     }, [parseHTMLToWords, emit, listOptions, plain]);
 
     // The words of the line the caret is in, up to the caret. An empty list means the line is empty.
@@ -785,12 +909,25 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         return true;
     }, [lineBeforeCaret, listOptions]);
 
+    // Backspace right after a checkbox takes the box away and leaves the text as it is. False when the caret is elsewhere.
+    const removeBox = useCallback((): boolean => {
+        const line = lineBeforeCaret();
+        const rest = line?.filter((word) => !isIndentWord(word.text));
+        if (!line || rest?.length !== 1 || !isCheckbox(rest[0].text)) return false;
+        const indent = line.filter((word) => isIndentWord(word.text)).map((word) => word.text).join('');
+        window.getSelection()?.modify('extend', 'backward', 'lineboundary');
+        if (indent) document.execCommand('insertText', false, indent);
+        else document.execCommand('delete');
+        return true;
+    }, [lineBeforeCaret]);
+
     // A touch keyboard does not always send a key that can be stopped (Enter arrives as "Unidentified"), the paragraph it
     // inserts would then come on top of the item that was made: that break is taken over here as well
     useEffect(() => {
         const editor = editorRef.current;
         if (!editor) return;
         const onBeforeInput = (event: InputEvent) => {
+            if (event.inputType === 'deleteContentBackward' && !plain && removeBox()) event.preventDefault();
             if (event.inputType !== 'insertParagraph') return;
             if (onEnter) {
                 event.preventDefault();
@@ -799,7 +936,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
         };
         editor.addEventListener('beforeinput', onBeforeInput);
         return () => editor.removeEventListener('beforeinput', onBeforeInput);
-    }, [continueList, onEnter, plain]);
+    }, [continueList, onEnter, plain, removeBox]);
 
     // Handle keyboard shortcuts
     const handleKeyDown = useCallback(
@@ -827,6 +964,10 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                         document.execCommand('insertText', false, `${decorator} `);
                         return;
                     }
+                }
+                if (e.key === 'Backspace' && !e.shiftKey && removeBox()) {
+                    e.preventDefault();
+                    return;
                 }
                 if (e.key === 'Enter' && !e.shiftKey && continueList()) {
                     e.preventDefault();
@@ -856,7 +997,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
             // Regular Enter inserts newline (default contenteditable behavior)
         },
-        [onAddBlockAfter, listOptions, lineBeforeCaret, continueList, plain, onEnter, onKeyDownFirst],
+        [onAddBlockAfter, listOptions, lineBeforeCaret, continueList, removeBox, plain, onEnter, onKeyDownFirst],
     );
 
     // Opens the menu of the selected text at a point, false when nothing of this editor is selected
@@ -1038,6 +1179,14 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 if (wordId) {
                     const word = wordsRef.current.find((w) => w.id === wordId);
 
+                    // A click on a box ticks it or unticks it
+                    if (!plain && wordSpan.classList.contains('rich-text-editor__checkbox') && !formatMode) {
+                        e.preventDefault();
+                        wordSpan.textContent = wordSpan.textContent === CHECKBOX_DONE ? CHECKBOX_OPEN : CHECKBOX_DONE;
+                        handleInput();
+                        return;
+                    }
+
                     // Check if it's a linked word
                     if (HYPERLINKS_ENABLED && word?.format.link) {
                         // A tap on a touch screen has no Ctrl: it opens the link, once the block is being edited it
@@ -1059,11 +1208,9 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                         return;
                     }
 
-                    // Ctrl+click on a date opens its calendar, a tap does on a touch screen, which has no Ctrl, but only
-                    // once the block is being edited: the first tap places the caret
+                    // Ctrl+click on a date opens its calendar, a long press does on a touch screen
                     const found = findDate(wordSpan.textContent ?? '');
-                    const touched = (e.nativeEvent as PointerEvent).pointerType === 'touch' && focusedBeforeTap.current;
-                    if (found && (e.ctrlKey || e.metaKey || touched) && !formatMode) {
+                    if (found && (e.ctrlKey || e.metaKey) && !formatMode) {
                         e.preventDefault();
                         const rect = wordSpan.getBoundingClientRect();
                         setDatePicker({ span: wordSpan as HTMLElement, x: rect.left, y: rect.bottom + 6, ...found });
@@ -1072,7 +1219,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
                     // The same for a time, which opens its clock
                     const foundTime = found ? null : findTime(wordSpan.textContent ?? '');
-                    if (foundTime && (e.ctrlKey || e.metaKey || touched) && !formatMode) {
+                    if (foundTime && (e.ctrlKey || e.metaKey) && !formatMode) {
                         e.preventDefault();
                         const rect = wordSpan.getBoundingClientRect();
                         setTimePicker({ span: wordSpan as HTMLElement, x: rect.left, y: rect.bottom + 6, ...foundTime });
@@ -1102,7 +1249,7 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 }
             }
         },
-        [formatMode, isFocused, applyFormattingToSelection, openLinkModal, onOpenAnchor],
+        [formatMode, isFocused, applyFormattingToSelection, openLinkModal, onOpenAnchor, plain, handleInput],
     );
 
     // Handle mousedown for format mode clicking
@@ -1203,6 +1350,20 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
 
     const focusedBeforeTap = useRef(false);
 
+    // A long press on a date or a time opens its calendar or clock on a touch screen
+    const { handlers: longPress } = useLongPress(({ x, y }) => {
+        const span = document.elementFromPoint(x, y)?.closest('span[data-word-id]') as HTMLElement | null;
+        if (!span || formatMode || !editorRef.current?.contains(span)) return;
+        const rect = span.getBoundingClientRect();
+        const foundDate = findDate(span.textContent ?? '');
+        if (foundDate) {
+            setDatePicker({ span, x: rect.left, y: rect.bottom + 6, ...foundDate });
+            return;
+        }
+        const foundTime = findTime(span.textContent ?? '');
+        if (foundTime) setTimePicker({ span, x: rect.left, y: rect.bottom + 6, ...foundTime });
+    });
+
     const handleFocus = () => {
         setIsFocused(true);
         if (editorRef.current) {
@@ -1246,7 +1407,12 @@ export const RichTextEditor: React.FC<iRichTextEditorProps> = ({
                 onPointerDown={(event) => {
                     focusedBeforeTap.current = document.activeElement === editorRef.current;
                     lastPointer.current = event.pointerType;
+                    longPress.onPointerDown(event);
                 }}
+                onPointerMove={longPress.onPointerMove}
+                onPointerUp={longPress.onPointerUp}
+                onPointerCancel={longPress.onPointerCancel}
+                onClickCapture={longPress.onClickCapture}
                 onMouseDown={handleMouseDown}
                 onMouseUp={handleMouseUp}
                 onSelect={handleSelectStart}

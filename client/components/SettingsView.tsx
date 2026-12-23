@@ -24,6 +24,7 @@ import { TeaButton, TeaModal, TeaSettingsPage, type iTeaSettingsCategory, type i
 
 // Components
 import PaletteEditor from './PaletteEditor';
+import VoiceModelSetting from './VoiceModelSetting';
 
 // Types
 import type { iAnchorStyle, iListOptions, iPalette, tNumbering, tPaletteKind, tSettingsPage } from '@/types';
@@ -394,6 +395,26 @@ export const SettingsView = ({
                                 type: 'toggle',
                                 value: anchorStyle.bold,
                                 onChange: (bold: boolean) => onAnchorStyleChange({ ...anchorStyle, bold }),
+                            },
+                        },
+                    ],
+                },
+                {
+                    id: 'voice',
+                    title: 'Voice mode',
+                    items: [
+                        {
+                            id: 'voice-model',
+                            label: 'Speech model',
+                            description:
+                                'Voice mode recognizes English speech on this device. The model is downloaded once, on first use or here. Start the mode from the quick access menu.',
+                            control: {
+                                type: 'custom' as const,
+                                render: () => (
+                                    <VoiceModelSetting
+                                        onMessage={(text, ok) => (ok ? toast.success(text) : toast.error(text))}
+                                    />
+                                ),
                             },
                         },
                     ],

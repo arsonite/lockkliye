@@ -29,6 +29,8 @@ interface iUseKeyboardShortcutsProps {
     onLockAll?: () => void;
     onToggleWorkspace?: () => void;
     onToggleTrash?: () => void;
+    onQuickAccess?: () => void;
+    onToggleVoice?: () => void;
     onColorIndex?: (index: number) => boolean; // Returns whether a color was picked
     onSave?: () => void;
     onUndo?: () => void;
@@ -80,6 +82,18 @@ const useKeyboardShortcuts: React.FC<iUseKeyboardShortcutsProps> = (props) => {
             return;
         }
 
+        if (id === 'quickAccess' && props.onQuickAccess) {
+            e.preventDefault();
+            props.onQuickAccess();
+            return;
+        }
+
+        if (id === 'voiceMode' && props.onToggleVoice) {
+            e.preventDefault();
+            props.onToggleVoice();
+            return;
+        }
+
         if (id === 'redo' && props.onRedo) {
             e.preventDefault();
             props.onRedo();
@@ -108,7 +122,7 @@ const useKeyboardShortcuts: React.FC<iUseKeyboardShortcutsProps> = (props) => {
             // Holding the keys repeats them, which would switch the mode on and off again
             if (!e.repeat) props.onFormatToggle(mode);
         }
-    }, [props.onFormatToggle, props.onColorIndex, props.onEscape, props.onSave, props.onUndo, props.onRedo, props.onToggleSidebar, props.onLockAll, props.onToggleWorkspace, props.onToggleTrash]);
+    }, [props.onFormatToggle, props.onColorIndex, props.onEscape, props.onSave, props.onUndo, props.onRedo, props.onToggleSidebar, props.onLockAll, props.onToggleWorkspace, props.onToggleTrash, props.onQuickAccess, props.onToggleVoice]);
 
     useEffect(() => {
         window.addEventListener('keydown', handleKeyDown);

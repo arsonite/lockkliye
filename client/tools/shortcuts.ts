@@ -59,6 +59,8 @@ const SHORTCUT_KEYS = {
     lockAll: 'Ctrl+Shift+L',
     toggleWorkspace: 'Ctrl+Alt+W',
     toggleTrash: 'Ctrl+Alt+T',
+    quickAccess: 'Ctrl+Alt+Q',
+    voiceMode: 'Ctrl+Alt+M',
     newBlock: 'Shift+Enter',
 };
 
@@ -95,6 +97,8 @@ const SHORTCUTS = define({
     lockAll: { group: 'General', keys: [SHORTCUT_KEYS.lockAll], label: 'Lock all notes' },
     toggleWorkspace: { group: 'General', keys: [SHORTCUT_KEYS.toggleWorkspace], label: 'Open or close the workspace' },
     toggleTrash: { group: 'General', keys: [SHORTCUT_KEYS.toggleTrash], label: 'Open or close the trash of the note' },
+    quickAccess: { group: 'General', keys: [SHORTCUT_KEYS.quickAccess], label: 'Open the quick access menu' },
+    voiceMode: { group: 'General', keys: [SHORTCUT_KEYS.voiceMode], label: 'Turn the voice mode on or off' },
 
     newBlock: { group: 'Blocks', keys: [SHORTCUT_KEYS.newBlock], label: 'New block below' },
 });

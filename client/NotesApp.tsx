@@ -27,7 +27,9 @@ import LockedNote from '@/components/LockedNote';
 import { NoteEditor } from '@/components/NoteEditor';
 import PasswordModal, { type tPasswordMode } from '@/components/PasswordModal';
 import { SettingsView } from '@/components/SettingsView';
+import { QuickAccess } from '@/components/QuickAccess';
 import { Sidebar } from '@/components/Sidebar';
+import { VoiceOverlay } from '@/components/VoiceOverlay';
 
 // Hooks
 import useHeldModifiers from '@/hooks/useHeldModifiers';
@@ -35,10 +37,15 @@ import useKeyboardFocus from '@/hooks/useKeyboardFocus';
 import useIsMobile from '@teatype/hooks/useIsMobile';
 import useKeyboardShortcuts from '@/hooks/useKeyboardShortcuts';
 import useNotesStore from '@/hooks/useNotesStore';
+import useSwipeDown from '@/hooks/useSwipeDown';
+import useVoiceMode from '@/hooks/useVoiceMode';
 
 // Utility
+import { insertAtCaret, trackCaret } from '@/tools/caret';
+import { nowTimeText, todayText } from '@/tools/clock';
 import { loadPersisted, type iPersisted } from '@/tools/indexedDB';
 import { accentVars } from '@/tools/accent';
+import { useTimerAlerts } from '@/tools/timers';
 import { anchorVars } from '@/tools/anchorStyle';
 import { isLocked } from '@/tools/lock';
 import { enabledOf } from '@/tools/palette';
@@ -61,6 +68,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     const store = useNotesStore(persisted);
     // Toast notifications for save results and settings feedback
     const toast = useTeaToast();
+    useTimerAlerts(store.notes, (entry, note) => toast.info(`Timer over: ${entry.text.trim() || note.title}`, { duration: 8000 }));
     // When true, the settings view replaces the editor in the main area
     const [showSettings, setShowSettings] = useState(false);
     // On a phone the sidebar is a sheet over everything, opened on demand and not part of the saved layout
@@ -102,6 +110,11 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     // Hidden, the sidebar comes in by a swipe from the left edge. Hiding it is for phones only.
     const hidden = mobile && hideSidebar;
     useEffect(() => (hidden ? edgeSwipe(() => setSheetOpen(true)) : undefined), [hidden]);
+
+    // The quick access menu comes down from the top edge on a phone, elsewhere it is opened by the shortcut or the sidebar
+    const [quickOpen, setQuickOpen] = useState(false);
+    useSwipeDown(() => setQuickOpen(true), mobile);
+    useEffect(trackCaret, []);
 
     // The password dialog, with the note that is to be locked once it is through
     const [passwordMode, setPasswordMode] = useState<tPasswordMode | null>(null);
@@ -208,8 +221,36 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
         return null;
     };
 
+    // Speaking to the app: what is understood is done with the same actions as the buttons
+    const voice = useVoiceMode(store.notes.filter((n) => !n.isTemplate && !isLocked(n)), {
+        newNote: () => {
+            setShowSettings(false);
+            store.createNewNote();
+        },
+        newBlock: () => {
+            if (store.activeNoteId) store.addBlock(store.activeNoteId);
+        },
+        openNote: (noteId) => {
+            setShowSettings(false);
+            store.setActiveNote(noteId);
+        },
+        openTemplates: () => setQuickOpen(true),
+        openSettings: () => setShowSettings(true),
+        closeSettings: () => setShowSettings(false),
+        save: handleSave,
+        use24HourTime: store.use24HourTime,
+    });
+    const voiceOn = voice.status !== 'off';
+
+    // Text for the caret, from the quick access menu
+    const insertText = (text: string) => {
+        if (!insertAtCaret(text, true)) toast.info('Place the caret in a block first');
+    };
+
     // Global keyboard shortcuts: Escape leaves format mode and closes settings
     useKeyboardShortcuts({
+        onQuickAccess: () => setQuickOpen((open) => !open),
+        onToggleVoice: voice.toggle,
         onEscape: () => {
             store.setFormatMode(null);
             setShowSettings(false);
@@ -392,7 +433,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
 
     return (
         <div
-            className={`notes-app ${sidebarExpanded && !mobile ? '' : 'notes-app--rail'} ${mobile ? 'notes-app--mobile' : ''} ${mobile && sheetOpen ? 'notes-app--sheet' : ''} ${hidden ? 'notes-app--hidden' : ''} ${
+            className={`notes-app ${sidebarExpanded && !mobile ? '' : 'notes-app--rail'} ${mobile ? 'notes-app--mobile' : ''} ${mobile && sheetOpen ? 'notes-app--sheet' : ''} ${hidden ? 'notes-app--hidden' : ''} ${voice.status === 'listening' || voice.status === 'typing' ? 'notes-app--voice' : ''} ${
                 held.startsWith('ctrl') ? 'notes-app--ctrl' : ''
             } ${store.lightMode ? 'light-mode' : ''}`}
             style={{ '--block-gap': `${store.blockGap ?? DEFAULT_BLOCK_GAP}px` } as React.CSSProperties}
@@ -448,6 +489,10 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 onOpenSettings={() => {
                     setShowSettings((open) => !open);
                     closeSheet();
+                }}
+                onOpenQuickAccess={() => {
+                    closeSheet();
+                    setQuickOpen(true);
                 }}
                 onCloseSettings={() => setShowSettings(false)}
                 onSetPin={store.setNotePin}
@@ -606,6 +651,30 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                     </div>
                 )}
             </main>
+
+            <QuickAccess
+                open={quickOpen}
+                templates={store.notes.filter((n) => n.isTemplate)}
+                lightMode={store.lightMode}
+                voiceOn={voiceOn}
+                hasNote={!!store.activeNote && !showSettings && (!isLocked(store.activeNote) || store.unlocked)}
+                onClose={() => setQuickOpen(false)}
+                onNewNote={() => {
+                    setShowSettings(false);
+                    store.createNewNote();
+                }}
+                onNewFromTemplate={handleCreateFromTemplate}
+                onSave={handleSave}
+                onOpenSettings={() => setShowSettings(true)}
+                onToggleLightMode={store.toggleLightMode}
+                onToggleVoice={voice.toggle}
+                onInsertDate={() => insertText(todayText())}
+                onInsertTime={() => insertText(nowTimeText(store.use24HourTime))}
+                onNewBlock={() => handleBlockAdd()}
+                onAddComponent={(kind) => handleBlockInsert(kind)}
+            />
+
+            <VoiceOverlay voice={voice} />
 
             <PasswordModal mode={passwordMode} onSubmit={handlePassword} onClose={closePassword} />
 

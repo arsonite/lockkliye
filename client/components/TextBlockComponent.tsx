@@ -28,6 +28,7 @@ import {
 } from '@/types';
 import type {
     iChecklistData,
+    iTimerData,
     iListOptions,
     iSeparatorData,
     iTableData,
@@ -42,7 +43,7 @@ import type {
     iPalette,
 } from '@/types';
 import { enabledOf } from '@/tools/palette';
-import { ChecklistBlock, SeparatorBlock, SeparatorLine, TableBlock } from './BlockComponents';
+import { ChecklistBlock, SeparatorBlock, SeparatorLine, TableBlock, TimerBlock } from './BlockComponents';
 import { BULLETS, DEFAULT_LIST_OPTIONS, NUMBERINGS, bulletLabel, convertListMarkers, currentListStyle, numberingLabel } from '@/tools/lists';
 import useIsMobile from '@teatype/hooks/useIsMobile';
 import useLongPress from '@/hooks/useLongPress';
@@ -1093,6 +1094,15 @@ export const TextBlockComponent = ({
                 {block.kind === 'checklist' && (
                     <ChecklistBlock
                         data={block.data as iChecklistData}
+                        rich={richProps}
+                        autoFocus={autoFocus}
+                        onAutoFocused={onAutoFocused}
+                        onChange={(data) => onDataChange?.(block.id, data)}
+                    />
+                )}
+                {block.kind === 'timer' && (
+                    <TimerBlock
+                        data={block.data as iTimerData}
                         rich={richProps}
                         autoFocus={autoFocus}
                         onAutoFocused={onAutoFocused}

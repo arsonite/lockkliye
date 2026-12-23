@@ -344,6 +344,55 @@
         cursor: pointer;
     }
 
+    // A checkbox line, drawn like the box of a checklist: the word of the box is only its place
+    span.rich-text-editor__checkbox {
+        position: relative;
+        display: inline-block;
+        width: 1.1em;
+        height: 1.1em;
+        margin-right: 0.15em;
+        color: transparent;
+        vertical-align: -0.2em;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+
+        &::before {
+            content: '';
+            position: absolute;
+            inset: 0.1em;
+            border: 2px solid var(--text-tertiary);
+            border-radius: 4px;
+        }
+
+        &--done::before {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        &--done::after {
+            content: '';
+            position: absolute;
+            left: 0.38em;
+            top: 0.2em;
+            width: 0.22em;
+            height: 0.46em;
+            border: solid var(--accent-contrast, #fff);
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+    }
+
+    span.rich-text-editor__done {
+        color: var(--text-tertiary) !important;
+        text-decoration: line-through !important;
+    }
+
+    span.rich-text-editor__date,
+    span.rich-text-editor__time {
+        -webkit-touch-callout: none; // A long press opens the picker, not the callout
+    }
+
     &__link-indicator {
         display: none; // Deprecated - using ::after instead
     }

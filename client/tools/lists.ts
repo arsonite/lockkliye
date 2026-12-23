@@ -59,12 +59,17 @@ const sanitizeListOptions = (value: unknown): iListOptions => ({
     ...sanitizeBlockListOptions(value),
 });
 
+// A checkbox line: the box is a word of its own at the start of the line, the text after it belongs to it
+const CHECKBOX_OPEN = '☐';
+const CHECKBOX_DONE = '☑';
+const isCheckbox = (word: string): boolean => word === CHECKBOX_OPEN || word === CHECKBOX_DONE;
+
 const isBullet = (word: string): boolean => BULLETS.includes(word) || /^[-*+]$/.test(word);
 
 // What a list line starts with: the typed markers ("-", "1.") and the decorators of the options. ">" starts a list only
 // if it is the bullet, it is too common in text.
 const isBulletWord = (word: string, options: iListOptions): boolean =>
-    word === options.bullet || (isBullet(word) && word !== '>');
+    word === options.bullet || (isBullet(word) && word !== '>') || isCheckbox(word);
 
 // Indented items alternate between the style and its partner: first style, partner, first style, ...
 const SUB_BULLETS: Record<string, string> = { '◦': '•', '•': '◦', '–': '•', '○': '•', '-': '•', '⋄': '•', '❖': '•', '>': '–' };
@@ -115,12 +120,15 @@ const nextLineStart = (line: iWord[], options: iListOptions): string | null => {
     if (number !== null) {
         return `${indent}${formatNumber(number + 1, numberingAt(options, level))}`;
     }
+    if (isCheckbox(rest[0].text)) return `${indent}${CHECKBOX_OPEN}`;
     return isBulletWord(rest[0].text, options) ? `${indent}${bulletAt(options, level)}` : null;
 };
 
 // The decorator a typed marker becomes at a level ("-" -> bullet, "1)" -> "(1)" in the chosen style), null if it is none
 const decorate = (typed: string, options: iListOptions, level: number): string | null => {
     if (/^[-*+]$/.test(typed)) return bulletAt(options, level);
+    if (/^\[[oO0]?\]$/.test(typed)) return CHECKBOX_OPEN;
+    if (/^\[[xX]\]$/.test(typed)) return CHECKBOX_DONE;
     const number = /^(\d+)(\.\)|[.)])$/.exec(typed);
     return number ? formatNumber(Number(number[1]), numberingAt(options, level)) : null;
 };
@@ -137,14 +145,16 @@ const shiftedItem = (line: iWord[], options: iListOptions, delta: number): strin
     const { level, rest } = splitIndent(line);
     if (rest.length !== 1 || level + delta < 0) return null;
     const shifted = level + delta;
-    const marker = numberOf(rest[0].text) !== null ? formatNumber(1, numberingAt(options, shifted)) : isBulletWord(rest[0].text, options) ? bulletAt(options, shifted) : null;
+    const marker = numberOf(rest[0].text) !== null ? formatNumber(1, numberingAt(options, shifted)) : isCheckbox(rest[0].text) ? CHECKBOX_OPEN : isBulletWord(rest[0].text, options) ? bulletAt(options, shifted) : null;
     return marker && `${INDENT.repeat(shifted)}${marker}`;
 };
 
 // Lines of pasted text that look like list items get the decorators, their indentation becomes indent words
 const convertPastedLists = (text: string, options: iListOptions): string => {
     const lines = text.split('\n').map((line) => {
-        const match = /^([ \t]*)([-*+]|\d+(?:\.\)|[.)]))\s+(.*)$/.exec(line);
+        // "- [ ] text" and "- [x] text" are checkbox lines
+        const box = /^([ \t]*)[-*+]\s+(\[[ xXoO0]?\])\s+(.*)$/.exec(line);
+        const match = box ? [line, box[1], box[2].replace(' ', ''), box[3]] : /^([ \t]*)([-*+]|\d+(?:\.\)|[.)]))\s+(.*)$/.exec(line);
         return { line, match, width: match ? match[1].replace(/\t/g, '    ').length : 0 };
     });
     // The smallest indentation is one level, whether it is 2 or 4 spaces
@@ -202,6 +212,9 @@ const numberingLabel = (id: tNumbering): string => {
 
 export {
     BULLETS,
+    CHECKBOX_DONE,
+    CHECKBOX_OPEN,
+    isCheckbox,
     DEFAULT_LIST_OPTIONS,
     NUMBERINGS,
     bulletLabel,

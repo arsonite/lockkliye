@@ -111,6 +111,74 @@ $block-edge: 15px;
     }
 }
 
+// The timer component of a block
+.timer {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: min(420px, 100%);
+
+    &__item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        &--over .timer__text,
+        &--over .timer__clock {
+            color: var(--text-tertiary);
+            text-decoration: line-through;
+        }
+
+        &--running .timer__clock {
+            color: var(--accent);
+            font-weight: 600;
+        }
+    }
+
+    &__field {
+        flex: 1 1 8em;
+        min-width: 6em;
+    }
+
+    &__text.rich-text-editor {
+        min-height: calc(1.5em + 6px);
+        padding: 3px 0;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+    }
+
+    &__duration,
+    &__clock {
+        min-width: 4.5em;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+    }
+
+    &__duration {
+        padding: 3px 6px;
+        color: inherit;
+        font: inherit;
+        background: transparent;
+        border: 1px solid var(--border-strong);
+        border-radius: 6px;
+        outline: none;
+
+        &:focus {
+            border-color: var(--accent);
+        }
+    }
+
+    &__toggle {
+        flex: none;
+        min-width: 4.5em;
+    }
+
+    &__actions {
+        display: flex;
+    }
+}
+
 // Everything of the block is selected (Ctrl+A)
 .checklist--all-selected .checklist__text,
 .table-block--all-selected .rich-text-editor {

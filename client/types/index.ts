@@ -87,7 +87,7 @@ interface iBlockStyle {
 }
 
 // What a block holds: text (words), or one of the components with data of their own
-type tBlockKind = 'text' | 'checklist' | 'table' | 'code' | 'separator';
+type tBlockKind = 'text' | 'checklist' | 'table' | 'code' | 'separator' | 'timer';
 
 // text is always the plain text of words, the words hold the formatting (items from before it have none)
 interface iChecklistItem {
@@ -99,6 +99,20 @@ interface iChecklistItem {
 
 interface iChecklistData {
     items: iChecklistItem[];
+}
+
+// A timer counts down from durationMs once it was started, endsAt is a point in time so that it runs on while the app is
+// closed and on every device that has the note. It is over when that point has passed.
+interface iTimerEntry {
+    id: string;
+    text: string;
+    words?: iWord[];
+    durationMs: number;
+    endsAt?: number; // Not set while it has not been started
+}
+
+interface iTimerData {
+    items: iTimerEntry[];
 }
 
 // rows are the plain text of the cells, words (by "row:column") the formatted words of the cells that have some
@@ -155,7 +169,7 @@ interface iSeparatorData {
     width?: number; // Thickness of the line, the one of the style if not set
 }
 
-type tBlockData = iChecklistData | iTableData | iSeparatorData;
+type tBlockData = iChecklistData | iTableData | iSeparatorData | iTimerData;
 
 // Text block containing words, or a component (the words of those stay one empty word). A code block is text too:
 // shifted to the right, with a gray line on its left and a monospaced font.
@@ -334,12 +348,20 @@ const createBlock = (words: iWord[] = [], style: iBlockStyle = {}): iTextBlock =
     style,
 });
 
+const DEFAULT_TIMER_MS = 10 * 60 * 1000;
+
 // A copy of a block that shares no id with it: the ids of blocks and words are keys of the saved data
 const cloneBlock = (block: iTextBlock): iTextBlock => {
     const copy: iTextBlock = structuredClone(block);
     copy.id = crypto.randomUUID();
     copy.words.forEach((word) => (word.id = crypto.randomUUID()));
-    if (copy.data && 'items' in copy.data) copy.data.items.forEach((item) => (item.id = crypto.randomUUID()));
+    if (copy.data && 'items' in copy.data) {
+        // A copy of a timer has not been started
+        copy.data.items.forEach((item) => {
+            item.id = crypto.randomUUID();
+            if ('endsAt' in item) delete item.endsAt;
+        });
+    }
     return copy;
 };
 
@@ -348,6 +370,9 @@ const createBlockOfKind = (kind: tBlockKind, style: iBlockStyle = {}): iTextBloc
     const block = createBlock([createWord('')], style);
     if (kind === 'checklist') {
         return { ...block, kind, data: { items: [{ id: crypto.randomUUID(), text: '', done: false }] } };
+    }
+    if (kind === 'timer') {
+        return { ...block, kind, data: { items: [{ id: crypto.randomUUID(), text: '', durationMs: DEFAULT_TIMER_MS }] } };
     }
     if (kind === 'table') {
         return { ...block, kind, data: { rows: [['', ''], ['', '']] } };
@@ -366,6 +391,7 @@ const blockText = (block: iTextBlock): string => {
     if (block.kind === 'checklist') {
         return (block.data as iChecklistData).items.map((item) => `[${item.done ? 'x' : ' '}] ${item.text}`).join('\n');
     }
+    if (block.kind === 'timer') return (block.data as iTimerData).items.map((item) => item.text).join('\n');
     if (block.kind === 'table') {
         return (block.data as iTableData).rows.map((row) => row.join(' | ')).join('\n');
     }
@@ -396,6 +422,7 @@ const textWords = (text: string, idPrefix: string): iWord[] => {
 // Everything a block shows as text (also of the components), for the preview and the search of a note
 const contentText = (block: iTextBlock): string => {
     if (block.kind === 'checklist') return (block.data as iChecklistData).items.map((item) => item.text).join(' ');
+    if (block.kind === 'timer') return (block.data as iTimerData).items.map((item) => item.text).join(' ');
     if (block.kind === 'table') return (block.data as iTableData).rows.map((row) => row.join(' ')).join(' ');
     if (block.kind === 'separator') return '';
     return wordsText(block.words);
@@ -405,6 +432,7 @@ const contentText = (block: iTextBlock): string => {
 const isBlockBlank = (block: iTextBlock): boolean => {
     if (block.kind === 'separator') return false;
     if (block.kind === 'checklist') return (block.data as iChecklistData).items.every((item) => !item.text.trim());
+    if (block.kind === 'timer') return (block.data as iTimerData).items.every((item) => !item.text.trim() && !item.endsAt);
     if (block.kind === 'table') return (block.data as iTableData).rows.every((row) => row.every((cell) => !cell.trim()));
     return block.words.every((word) => !word.text.trim());
 };
@@ -596,6 +624,8 @@ export type {
     tNumbering,
     tTextAlign,
     iSeparatorData,
+    iTimerData,
+    iTimerEntry,
     iTableData,
     tBlockData,
     tBlockKind,
@@ -632,6 +662,7 @@ export {
 
     blockText,
     contentText,
+    DEFAULT_TIMER_MS,
     textWords,
     wordsText,
     isBlockBlank,

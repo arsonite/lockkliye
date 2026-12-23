@@ -22,6 +22,7 @@ import { Flipper, Flipped } from 'react-flip-toolkit';
 // TeaType components
 import {
     ChecklistIcon,
+    TimerIcon,
     CodeIcon,
     DragHandleIcon,
     DuplicateIcon,
@@ -64,6 +65,7 @@ const COMPONENTS: [tBlockKind, string, React.ReactNode][] = [
     ['table', 'Table', <TableIcon key='table' />],
     ['code', 'Code block', <CodeIcon key='code' />],
     ['separator', 'Separator', <SeparatorIcon key='separator' />],
+    ['timer', 'Timers', <TimerIcon key='timer' />],
 ];
 
 interface iNoteEditorProps {
