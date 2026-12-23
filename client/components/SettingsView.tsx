@@ -407,7 +407,7 @@ export const SettingsView = ({
                             id: 'voice-model',
                             label: 'Speech model',
                             description:
-                                'Voice mode recognizes English speech on this device. The model is downloaded once, on first use or here. Start the mode from the quick access menu.',
+                                'Voice mode recognizes English speech on this device. The model is downloaded once, on first use or here. Start the mode with Ctrl+Alt+M or from the quick access menu on a phone.',
                             control: {
                                 type: 'custom' as const,
                                 render: () => (

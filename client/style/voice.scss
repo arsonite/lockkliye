@@ -381,25 +381,3 @@
         }
     }
 }
-
-// The small tab at the top of a phone that opens the quick access menu, for when the swipe does not come through
-.quick-tab {
-    position: fixed;
-    top: env(safe-area-inset-top);
-    left: 50%;
-    z-index: 90;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 56px;
-    height: 18px;
-    padding: 0;
-    transform: translateX(-50%);
-    background: var(--bg-tertiary);
-    border: 1px solid var(--glass-border);
-    border-top: 0;
-    border-radius: 0 0 12px 12px;
-    color: var(--accent);
-    font-size: 11px;
-    -webkit-tap-highlight-color: transparent;
-}

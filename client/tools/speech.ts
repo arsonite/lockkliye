@@ -16,8 +16,8 @@
 // The model of the voice mode: loaded on first use, kept by the browser, removable from the settings
 
 const MODEL_CACHE = 'transformers-cache';
-const MODEL_NAME = 'whisper-tiny.en';
-export const MODEL_SIZE_TEXT = 'about 40 MB';
+const MODEL_NAME = 'whisper-base.en';
+export const MODEL_SIZE_TEXT = 'about 80 MB';
 
 let worker: Worker | null = null;
 let ready = false;

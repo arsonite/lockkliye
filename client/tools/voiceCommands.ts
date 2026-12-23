@@ -43,7 +43,6 @@ type tVoiceCommand =
     | { type: 'undo' }
     | { type: 'redo' }
     | { type: 'theme'; light?: boolean }
-    | { type: 'quick-access' }
     | { type: 'stop' }
     | { type: 'unknown'; heard: string };
 
@@ -113,7 +112,6 @@ const COMMANDS: [RegExp, tVoiceCommand][] = [
     [/^(switch to )?light mode$/, { type: 'theme', light: true }],
     [/^(switch to )?dark mode$/, { type: 'theme', light: false }],
     [/^(toggle )?(the )?(dark|light|theme)( mode)?( toggle)?$/, { type: 'theme' }],
-    [/^(open |show )?quick (access|actions|menu)$/, { type: 'quick-access' }],
 ];
 
 const REGIONS: Record<string, tVoiceRegion> = {
@@ -124,32 +122,100 @@ const DIRECTIONS: Record<string, tVoiceScroll> = {
 };
 const SCROLL = /^(?:scroll|scrawl|scrolled|stroll|troll|skroll|page)(?: (sidebar|side bar|hints|note|editor|page|settings))? (down|up|top|bottom|to top|to the top|to bottom|to the bottom)(?: (?:the )?(sidebar|side bar|hints|note|editor|page|settings))?$/;
 
+// How alike two words sound, 0 to 1: by letters, and by their consonants, since a recognizer gets vowels wrong most often
+const distance = (a: string, b: string): number => {
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= a.length; i++) {
+        const row = [i];
+        for (let j = 1; j <= b.length; j++) {
+            row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        previous = row;
+    }
+    return previous[b.length];
+};
+
+const skeleton = (word: string): string => word.charAt(0) + word.slice(1).replace(/[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
+
+const similarity = (a: string, b: string): number => {
+    if (a === b) return 1;
+    const letters = 1 - distance(a, b) / Math.max(a.length, b.length);
+    const [sa, sb] = [skeleton(a), skeleton(b)];
+    const sounds = sa.length >= 2 && sb.length >= 2 ? 1 - distance(sa, sb) / Math.max(sa.length, sb.length) : 0;
+    return Math.max(letters, sounds * 0.9);
+};
+
+// Words and phrases are compared as wholes, and word by word when they have as many words
+const phraseSimilarity = (a: string, b: string): number => {
+    const whole = similarity(a, b);
+    const [wa, wb] = [a.split(' '), b.split(' ')];
+    if (wa.length !== wb.length || wa.length === 1) return whole;
+    return Math.max(whole, wa.reduce((sum, word, index) => sum + similarity(word, wb[index]), 0) / wa.length);
+};
+
 // What is meant by a name: a note or a folder, exact first, in part only if one of them fits
 const matchName = (
     name: string,
     notes: iVoiceNote[],
     folders: iVoiceNote[],
+    fuzzy = false,
 ): { kind: 'note' | 'folder'; id: string } | null => {
     const all = [
         ...notes.map((item) => ({ kind: 'note' as const, id: item.id, title: normalize(item.title) })),
         ...folders.map((item) => ({ kind: 'folder' as const, id: item.id, title: normalize(item.title) })),
     ].filter(({ title }) => title);
+    if (fuzzy) {
+        // The start of a title as long as what was said counts too, a spoken title is rarely the whole of a long one
+        const count = name.split(' ').length;
+        const scored = all
+            .map((item) => ({ item, score: Math.max(phraseSimilarity(name, item.title), phraseSimilarity(name, item.title.split(' ').slice(0, count).join(' '))) }))
+            .sort((x, y) => y.score - x.score);
+        if (scored[0] && scored[0].score >= NAME_SIMILARITY && (!scored[1] || scored[0].score - scored[1].score >= 0.08)) return scored[0].item;
+        return null;
+    }
     const exact = all.filter(({ title }) => title === name);
     if (exact.length) return exact[0];
-    // A spoken title is rarely the whole of a long one
     if (name.length < 3) return null;
     const partial = all.filter(({ title }) => title.includes(name) || (title.length >= 4 && name.includes(title)));
     return partial.length === 1 ? partial[0] : null;
 };
 
-/**
- * The command of an utterance said while no text is being dictated. A number selects the block with it, what is the name of
- * a note (or that after "open") opens that note, anything else is unknown.
- */
-const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] = []): tVoiceCommand => {
-    const words = normalize(heard);
-    if (!words) return { type: 'unknown', heard };
+const NAME_SIMILARITY = 0.78;
+const COMMAND_SIMILARITY = 0.75;
 
+// The phrases that stand for the commands, what is heard is matched against them by likeness when it is no command as such
+const PHRASES = [
+    'new note', 'new block', 'from template', 'type', 'typing', 'send it', 'save', 'settings', 'close settings',
+    'insert date', 'insert time', 'stop listening', 'sidebar', 'close sidebar', 'show hints', 'hide hints', 'hints',
+    'trash', 'archive', 'templates', 'show notes', 'next block', 'previous block', 'new checklist', 'new table',
+    'new timer', 'new code', 'undo', 'redo', 'light mode', 'dark mode', 'scroll down', 'scroll up', 'scroll to top',
+    'scroll to bottom', 'note',
+];
+
+// What a recognizer writes for the words of the commands
+const HOMOPHONES: Record<string, string> = {
+    blog: 'block', black: 'block', blocks: 'block', plock: 'block', lock: 'block', hint: 'hints', hence: 'hints', hands: 'hints',
+    tight: 'type', tape: 'type', pipe: 'type', hype: 'type', troll: 'scroll', stroll: 'scroll', scrawl: 'scroll', scrolled: 'scroll',
+    skroll: 'scroll', setting: 'settings', template: 'templates', checklists: 'checklist', timers: 'timer',
+};
+const VOCABULARY = Array.from(
+    new Set([...PHRASES.flatMap((phrase) => phrase.split(' ')), 'block', 'folder', 'scroll', 'open', 'close', 'show', 'down', 'up', 'top', 'bottom']),
+).filter((word) => word.length >= 3);
+
+// Every word that is not one of the commands as the one it sounds like
+const correctWords = (words: string): string =>
+    words
+        .split(' ')
+        .map((word) => {
+            if (VOCABULARY.includes(word) || numberOf(word) !== null || word.length < 3) return word;
+            if (HOMOPHONES[word]) return HOMOPHONES[word];
+            const best = VOCABULARY.map((candidate) => ({ candidate, score: similarity(word, candidate) })).sort((x, y) => y.score - x.score)[0];
+            return best && best.score >= 0.8 ? best.candidate : word;
+        })
+        .join(' ');
+
+// The commands that are said in a fixed way, undefined for anything else
+const parseFixed = (words: string): tVoiceCommand | undefined => {
     for (const [pattern, command] of COMMANDS) {
         if (pattern.test(words)) return command;
     }
@@ -164,9 +230,24 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     const index = block ? numberOf(block[1]) : null;
     if (index) return { type: 'select-block', index };
 
+    return undefined;
+};
+
+/**
+ * The command of an utterance said while no text is being dictated. A number selects the block with it, what is the name of
+ * a note or a folder (or that after "open") opens it. What is not exactly that is tried again by what it sounds like: the
+ * words of the commands corrected, then the whole matched to the commands and the names by likeness. Anything else is unknown.
+ */
+const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] = []): tVoiceCommand => {
+    const words = normalize(heard);
+    if (!words) return { type: 'unknown', heard };
+
+    const fixed = parseFixed(words);
+    if (fixed) return fixed;
+
     const folder = /^(close|collapse|open|show|expand)? ?folder (.+)$/.exec(words);
     if (folder) {
-        const match = matchName(folder[2], [], folders);
+        const match = matchName(folder[2], [], folders) ?? matchName(folder[2], [], folders, true);
         if (match) return { type: 'open-folder', folderId: match.id, open: !/^(close|collapse)$/.test(folder[1] ?? '') };
         return { type: 'unknown', heard };
     }
@@ -175,6 +256,36 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     const match = matchName(name, notes, folders);
     if (match?.kind === 'note') return { type: 'open-note', noteId: match.id };
     if (match) return { type: 'open-folder', folderId: match.id, open: true };
+
+    // The same with the words of the commands corrected, "blog two" is block two
+    const corrected = correctWords(words);
+    if (corrected !== words) {
+        const again = parseFixed(corrected);
+        if (again) return again;
+        const folderAgain = /^(close|collapse|open|show|expand)? ?folder (.+)$/.exec(corrected);
+        if (folderAgain) {
+            const found = matchName(folderAgain[2], [], folders, true);
+            if (found) return { type: 'open-folder', folderId: found.id, open: !/^(close|collapse)$/.test(folderAgain[1] ?? '') };
+        }
+    }
+
+    // A command by likeness, unless a name is more like it. Close seconds that do something else are too risky to guess.
+    const ranked = PHRASES.map((phrase) => ({ phrase, score: phraseSimilarity(corrected, phrase) })).sort((x, y) => y.score - x.score);
+    const best = ranked[0];
+    const bestCommand = best && best.score >= COMMAND_SIMILARITY ? parseFixed(best.phrase) : undefined;
+    const rival = bestCommand
+        ? ranked.slice(1).find((other) => other.score > best.score - 0.06 && JSON.stringify(parseFixed(other.phrase)) !== JSON.stringify(bestCommand))
+        : undefined;
+    const like = matchName(name, notes, folders, true);
+    const likeScore = like
+        ? Math.max(
+              ...[...notes, ...folders].filter((item) => item.id === like.id).map((item) => phraseSimilarity(name, normalize(item.title))),
+          )
+        : 0;
+    if (like && (!bestCommand || likeScore > best.score)) {
+        return like.kind === 'note' ? { type: 'open-note', noteId: like.id } : { type: 'open-folder', folderId: like.id, open: true };
+    }
+    if (bestCommand && !rival) return bestCommand;
     return { type: 'unknown', heard };
 };
 
@@ -183,7 +294,7 @@ interface iDictation {
     action?: 'send' | 'stop' | 'newline';
 }
 
-const TRAILING = /(?:^|\s)(send it|send|stop typing|stop dictation|new line|newline)[\s.!?]*$/i;
+const TRAILING = /(?:^|\s)(send it|sent it|send|stop typing|stop dictation|stop dictating|new line|newline)[\s.!?]*$/i;
 
 /**
  * What an utterance does while text is being dictated: it is typed, except "send it" (ends the dictation and saves), "stop
@@ -208,7 +319,7 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
             { say: 'A folder\'s name', does: 'Opens that folder in the sidebar' },
             { say: '"Close folder" and a name', does: 'Closes that folder' },
             { say: '"Trash", "Archive", "Templates", "Show notes"', does: 'Switches the list of the sidebar' },
-            { say: '"From template"', does: 'Opens the templates of the quick access' },
+            { say: '"From template"', does: 'Opens the templates' },
         ],
     },
     {
@@ -235,7 +346,6 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
             { say: '"Save"', does: 'Saves' },
             { say: '"Undo", "Redo"', does: 'Takes back or repeats a change' },
             { say: '"Light mode", "Dark mode"', does: 'Switches the colors' },
-            { say: '"Quick access"', does: 'Opens the quick access menu' },
             { say: '"Settings", "Close"', does: 'Opens or leaves the settings' },
             { say: '"Hints"', does: 'Opens or closes this list' },
             { say: '"Stop listening"', does: 'Leaves the voice mode' },

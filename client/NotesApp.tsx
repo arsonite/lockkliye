@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react';
 
 // TeaType
 import { TeaToastContainer, useTeaToast } from '@teatype/components';
-import { NoteIcon, QuickAccessIcon } from '@teatype/icons';
+import { NoteIcon } from '@teatype/icons';
 import { edgeSwipe } from '@teatype/toolkit/gestures';
 
 // Components
@@ -113,7 +113,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     const hidden = mobile && hideSidebar;
     useEffect(() => (hidden ? edgeSwipe(() => setSheetOpen(true)) : undefined), [hidden]);
 
-    // The quick access menu comes down from the top edge on a phone, elsewhere it is opened by the shortcut or the sidebar
+    // The quick access menu is for phones only, it comes down from the top edge
     const [quickOpen, setQuickOpen] = useState(false);
     useSwipeDown(() => setQuickOpen(true), mobile);
     useEffect(trackCaret, []);
@@ -246,7 +246,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                 store.setActiveNote(noteId);
                 closeSheet();
             },
-            openTemplates: () => setQuickOpen(true),
+            openTemplates: () => (mobile ? setQuickOpen(true) : requestSidebar({ space: 'templates' })),
             openFolder: (folderId, open) => requestSidebar({ folderId, open }),
             openSpace: (space) => requestSidebar({ space }),
             setSidebar: showSidebar,
@@ -263,7 +263,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             setLightMode: (light) => {
                 if (light === undefined || light !== store.lightMode) store.toggleLightMode();
             },
-            openQuickAccess: () => setQuickOpen(true),
             save: handleSave,
             use24HourTime: store.use24HourTime,
         },
@@ -277,7 +276,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
 
     // Global keyboard shortcuts: Escape leaves format mode and closes settings
     useKeyboardShortcuts({
-        onQuickAccess: () => setQuickOpen((open) => !open),
         onToggleVoice: voice.toggle,
         onEscape: () => {
             store.setFormatMode(null);
@@ -518,7 +516,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                     setShowSettings((open) => !open);
                     closeSheet();
                 }}
-                onOpenQuickAccess={mobile ? undefined : () => setQuickOpen(true)}
                 request={sidebarRequest}
                 onCloseSettings={() => setShowSettings(false)}
                 onSetPin={store.setNotePin}
@@ -679,7 +676,7 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             </main>
 
             <QuickAccess
-                open={quickOpen}
+                open={mobile && quickOpen}
                 templates={store.notes.filter((n) => n.isTemplate)}
                 lightMode={store.lightMode}
                 voiceOn={voiceOn}
@@ -701,12 +698,6 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             />
 
             <VoiceOverlay voice={voice} />
-
-            {mobile && !quickOpen && !sheetOpen && (
-                <button type='button' className='quick-tab' aria-label='Quick access' onClick={() => setQuickOpen(true)}>
-                    <QuickAccessIcon />
-                </button>
-            )}
 
             <PasswordModal mode={passwordMode} onSubmit={handlePassword} onClose={closePassword} />
 

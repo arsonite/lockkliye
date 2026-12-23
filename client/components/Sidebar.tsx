@@ -30,7 +30,6 @@ import {
     PinIcon,
     PlusIcon,
     SettingsIcon,
-    QuickAccessIcon,
     TemplateIcon,
     TransferIcon,
     TrashIcon,
@@ -99,7 +98,6 @@ interface iSidebarProps {
     onRestoreFolder: (folderId: string) => void;
     onDeleteFolderPermanently: (folderId: string) => void;
     onOpenSettings: () => void;
-    onOpenQuickAccess?: () => void;
     request?: iSidebarRequest | null;
     rememberFolderStates: boolean; // Folders stay open or closed (saved with the folder), otherwise only until a reload
     onCloseSettings: () => void;
@@ -184,7 +182,6 @@ export const Sidebar = ({
     onRestoreFolder,
     onDeleteFolderPermanently,
     onOpenSettings,
-    onOpenQuickAccess,
     request,
     rememberFolderStates,
     onCloseSettings,
@@ -1133,19 +1130,6 @@ export const Sidebar = ({
             >
                 {trashedNotes.length + trashedFolders.length > 0 ? `Trash (${trashedNotes.length + trashedFolders.length})` : 'Trash'}
             </TeaButton>
-
-            {onOpenQuickAccess && (
-                <TeaButton
-                    variant='borderless'
-                    fullWidth
-                    align='start'
-                    icon={<QuickAccessIcon />}
-                    onClick={onOpenQuickAccess}
-                    title={`Quick access (${shortcutText('quickAccess')})`}
-                >
-                    Quick access
-                </TeaButton>
-            )}
 
             <TeaButton
                 variant='borderless'

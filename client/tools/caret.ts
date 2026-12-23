@@ -42,7 +42,8 @@ const trackCaret = (): (() => void) => {
     return () => events.forEach((name) => document.removeEventListener(name, remember));
 };
 
-const placeCaret = (field: HTMLElement) => {
+// With atEnd the caret goes to the end of the field, else to where it was last
+const placeCaret = (field: HTMLElement, atEnd = false) => {
     if (!field.isConnected) return false;
     // A field is not editable while a format mode is on, until it has the focus
     if (!field.isContentEditable && !(field instanceof HTMLInputElement) && !(field instanceof HTMLTextAreaElement)) {
@@ -50,12 +51,12 @@ const placeCaret = (field: HTMLElement) => {
     }
     field.focus({ preventScroll: true });
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
-        const [start, end] = lastSelection ?? [field.value.length, field.value.length];
+        const [start, end] = (!atEnd && lastSelection) || [field.value.length, field.value.length];
         field.setSelectionRange(start, end);
     } else {
         const selection = window.getSelection();
         selection?.removeAllRanges();
-        if (lastRange && field.contains(lastRange.startContainer)) {
+        if (!atEnd && lastRange && field.contains(lastRange.startContainer)) {
             selection?.addRange(lastRange);
         } else {
             const range = document.createRange();
@@ -96,10 +97,11 @@ const focusBlockNumber = (index: number): boolean => {
     const field = block?.querySelector<HTMLElement>('.rich-text-editor, textarea, input:not([type=checkbox])');
     if (!block || !field) return false;
     block.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    lastRange = null;
-    lastSelection = null;
     lastField = field;
-    return placeCaret(field);
+    // The focus event remembers the caret the browser puts at the start, so what is remembered is set after it
+    const placed = placeCaret(field, true);
+    remember();
+    return placed;
 };
 
 // Selects the block before or after the one with the caret (the first one if there is none), false at the ends
@@ -117,6 +119,9 @@ const hasFieldFocus = (): boolean => {
     return active instanceof HTMLElement && !!active.closest('.note-editor') && active.matches(EDITABLE);
 };
 
+// Whether there is a field to type in, the one with the focus or the one that had it last
+const hasTypingTarget = (): boolean => hasFieldFocus() || (lastField?.isConnected ?? false);
+
 // A line break at the caret of the last field, false where there is none to break
 const breakLine = (): boolean => {
     if (!lastField || lastField instanceof HTMLInputElement || !placeCaret(lastField)) return false;
@@ -130,4 +135,4 @@ const blur = () => {
     window.getSelection()?.removeAllRanges();
 };
 
-export { blocksInView, blur, breakLine, focusBlockNumber, focusRelativeBlock, hasFieldFocus, insertAtCaret, trackCaret };
+export { blocksInView, blur, breakLine, focusBlockNumber, focusRelativeBlock, hasFieldFocus, hasTypingTarget, insertAtCaret, trackCaret };

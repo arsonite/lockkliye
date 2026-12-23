@@ -18,7 +18,7 @@
 const TARGET_RATE = 16000;
 const MIN_LEVEL = 0.012;
 const SILENCE_MS = 700;
-const MIN_SPEECH_MS = 300;
+const MIN_SPEECH_MS = 120;
 const MAX_UTTERANCE_MS = 15000;
 const PRE_ROLL_MS = 200;
 

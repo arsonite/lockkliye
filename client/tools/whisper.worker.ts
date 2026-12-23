@@ -16,7 +16,7 @@
 // The speech recognition runs in this worker, so the page stays responsive. The library comes from a CDN together with the
 // model (Whisper, English only), the first time the voice mode is used; the browser keeps both afterwards.
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-const MODEL = 'Xenova/whisper-tiny.en';
+const MODEL = 'Xenova/whisper-base.en';
 
 interface iWorkerScope {
     postMessage: (message: unknown) => void;

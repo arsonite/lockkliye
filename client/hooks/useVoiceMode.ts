@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { blur, breakLine, focusBlockNumber, focusRelativeBlock, hasFieldFocus, insertAtCaret } from '@/tools/caret';
+import { blur, breakLine, focusBlockNumber, focusRelativeBlock, hasTypingTarget, insertAtCaret } from '@/tools/caret';
 import { nowTimeText, todayText } from '@/tools/clock';
 import { startMicrophone } from '@/tools/microphone';
 import { isModelDownloaded, loadModel, transcribe } from '@/tools/speech';
@@ -53,7 +53,6 @@ interface iVoiceActions {
     undo: () => void;
     redo: () => void;
     setLightMode: (light?: boolean) => void; // Not set: the other way round than now
-    openQuickAccess: () => void;
     save: () => void;
     use24HourTime: boolean;
 }
@@ -215,16 +214,12 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
                     act.setLightMode(command.light);
                     setMessage('Colors switched');
                     break;
-                case 'quick-access':
-                    act.openQuickAccess();
-                    setMessage('Quick access');
-                    break;
                 case 'select-block':
                     region.current = 'note';
                     setMessage(focusBlockNumber(command.index) ? `Block ${command.index}, say "type" to write in it` : `No block ${command.index}`);
                     break;
                 case 'type':
-                    if (hasFieldFocus()) {
+                    if (hasTypingTarget()) {
                         changeStatus('typing');
                         setMessage('Typing, say "send it" when done');
                     } else setMessage('Select a block first, say its number');
