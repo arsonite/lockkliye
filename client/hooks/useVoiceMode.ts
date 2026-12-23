@@ -18,9 +18,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { blur, breakLine, focusBlockNumber, focusRelativeBlock, hasTypingTarget, insertAtCaret } from '@/tools/caret';
 import { nowTimeText, todayText } from '@/tools/clock';
 import { startMicrophone } from '@/tools/microphone';
-import { isModelDownloaded, loadModel, transcribe } from '@/tools/speech';
+import { MODELS, getQuality, isModelDownloaded, loadModel, setQuality, transcribe, type tSpeechQuality } from '@/tools/speech';
 import { scrollRegion } from '@/tools/voiceScroll';
 import {
+    describeCommand,
     isNoise,
     parseCommand,
     parseDictation,
@@ -61,6 +62,10 @@ interface iVoiceMode {
     status: tVoiceStatus;
     progress: number; // Download in percent
     heard: string; // The last thing that was understood, as said
+    matched: string; // What it was taken for, '' if it is text or no command
+    quality: tSpeechQuality;
+    switching: boolean; // The other model is being loaded
+    toggleQuality: () => void;
     message: string; // What the app did with it, or why not
     working: boolean; // A sentence is being turned into text
     hintsOpen: boolean;
@@ -81,6 +86,10 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
     const [status, setStatus] = useState<tVoiceStatus>('off');
     const [progress, setProgress] = useState(0);
     const [heard, setHeard] = useState('');
+    const [matched, setMatched] = useState('');
+    const [quality, setQualityState] = useState<tSpeechQuality>(getQuality);
+    const [switching, setSwitching] = useState(false);
+    const qualityRef = useRef(quality);
     const [message, setMessage] = useState('');
     const [working, setWorking] = useState(false);
 
@@ -145,6 +154,7 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             }
 
             const command = parseCommand(text, notesRef.current, foldersRef.current);
+            setMatched(describeCommand(command, notesRef.current, foldersRef.current));
             switch (command.type) {
                 case 'new-note':
                     region.current = 'note';
@@ -260,9 +270,10 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             queued.current++;
             setWorking(true);
             try {
-                const text = (await transcribe(samples)).trim();
+                const text = (await transcribe(samples, qualityRef.current)).trim();
                 if (statusRef.current === 'off' || isNoise(text)) return;
                 setHeard(text);
+                setMatched('');
                 handleText(text);
             } catch {
                 // The model was removed or stopped while it worked
@@ -278,9 +289,10 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         changeStatus('loading');
         setProgress(0);
         setHeard('');
+        setMatched('');
         setMessage('');
         try {
-            await loadModel(setProgress);
+            await loadModel(qualityRef.current, setProgress);
             stopMicrophone.current = await startMicrophone(
                 (samples) => void handleSamples(samples),
                 (level, speaking) => levelListeners.current.forEach((listener) => listener(Math.min(1, Math.sqrt(level) * 2.4), speaking)),
@@ -302,13 +314,41 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             stop();
             return;
         }
-        void isModelDownloaded().then((downloaded) => {
+        void isModelDownloaded(qualityRef.current).then((downloaded) => {
             if (downloaded) void begin();
             else changeStatus('prompt');
         });
     }, [begin, changeStatus, stop]);
 
     useEffect(() => stop, [stop]);
+
+    // Quality and fast: while the mode runs the other model is loaded first (downloaded if need be), what is said meanwhile is
+    // still understood by the one in use
+    const toggleQuality = useCallback(() => {
+        const next: tSpeechQuality = qualityRef.current === 'quality' ? 'fast' : 'quality';
+        const apply = () => {
+            qualityRef.current = next;
+            setQualityState(next);
+            setQuality(next);
+        };
+        if (statusRef.current !== 'listening' && statusRef.current !== 'typing') {
+            if (statusRef.current === 'prompt') apply();
+            return;
+        }
+        void (async () => {
+            setSwitching(true);
+            setProgress(0);
+            setMessage(`Switching to ${MODELS[next].label.toLowerCase()} mode`);
+            try {
+                await loadModel(next, setProgress);
+                apply();
+                setMessage(`${MODELS[next].label} mode`);
+            } catch {
+                setMessage(`The ${MODELS[next].label.toLowerCase()} model could not be loaded, is there a connection?`);
+            }
+            setSwitching(false);
+        })();
+    }, []);
 
     // A reason for a failed start is shown for a while
     useEffect(() => {
@@ -321,6 +361,10 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         status,
         progress,
         heard,
+        matched,
+        quality,
+        switching,
+        toggleQuality,
         message,
         working,
         hintsOpen,

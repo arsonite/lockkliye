@@ -16,7 +16,6 @@
 // The speech recognition runs in this worker, so the page stays responsive. The library comes from a CDN together with the
 // model (Whisper, English only), the first time the voice mode is used; the browser keeps both afterwards.
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-const MODEL = 'Xenova/whisper-base.en';
 
 interface iWorkerScope {
     postMessage: (message: unknown) => void;
@@ -25,15 +24,16 @@ interface iWorkerScope {
 const scope = self as unknown as iWorkerScope;
 
 type tRecognizer = (audio: Float32Array) => Promise<{ text: string }>;
-let recognizer: tRecognizer | null = null;
-let loading: Promise<void> | null = null;
+const loading = new Map<string, Promise<tRecognizer>>();
 
-const load = (): Promise<void> => {
-    loading ??= (async () => {
+const load = (repo: string): Promise<tRecognizer> => {
+    const known = loading.get(repo);
+    if (known) return known;
+    const started = (async () => {
         const library = await import(/* @vite-ignore */ LIBRARY);
         library.env.allowLocalModels = false;
         const files = new Map<string, { loaded: number; total: number }>();
-        recognizer = await library.pipeline('automatic-speech-recognition', MODEL, {
+        return (await library.pipeline('automatic-speech-recognition', repo, {
             progress_callback: (info: { status: string; file?: string; loaded?: number; total?: number }) => {
                 if (info.status !== 'progress' || !info.file || !info.total) return;
                 files.set(info.file, { loaded: info.loaded ?? 0, total: info.total });
@@ -45,24 +45,32 @@ const load = (): Promise<void> => {
                 });
                 scope.postMessage({ type: 'progress', percent: Math.min(99, Math.round((loaded / total) * 100)) });
             },
-        });
+        })) as tRecognizer;
     })();
-    loading.catch(() => (loading = null));
-    return loading;
+    loading.set(repo, started);
+    started.catch(() => loading.delete(repo));
+    return started;
 };
 
 scope.onmessage = async (event: MessageEvent) => {
-    const message = event.data as { type: 'load' } | { type: 'transcribe'; id: number; audio: Float32Array };
+    const message = event.data as
+        | { type: 'load'; quality: string; repo: string }
+        | { type: 'transcribe'; id: number; quality: string; repo: string; audio: Float32Array };
     try {
-        await load();
+        const recognizer = await load(message.repo);
         if (message.type === 'load') {
-            scope.postMessage({ type: 'ready' });
-        } else if (recognizer) {
+            scope.postMessage({ type: 'ready', quality: message.quality });
+        } else {
             const { text } = await recognizer(message.audio);
             scope.postMessage({ type: 'result', id: message.id, text });
         }
     } catch (error) {
-        scope.postMessage({ type: 'error', id: message.type === 'transcribe' ? message.id : undefined, message: String(error) });
+        scope.postMessage({
+            type: 'error',
+            id: message.type === 'transcribe' ? message.id : undefined,
+            quality: message.quality,
+            message: String(error),
+        });
     }
 };
 

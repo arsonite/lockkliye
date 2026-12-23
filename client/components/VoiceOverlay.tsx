@@ -18,7 +18,7 @@ import { useEffect, useRef } from 'react';
 import { MicIcon } from '@teatype/icons';
 
 import type { iVoiceMode } from '@/hooks/useVoiceMode';
-import { MODEL_SIZE_TEXT } from '@/tools/speech';
+import { MODELS } from '@/tools/speech';
 import { COMMAND_HINTS } from '@/tools/voiceCommands';
 
 /**
@@ -69,9 +69,12 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                 <h3>Download the speech model?</h3>
                 <p>
                     The voice mode recognizes speech on this device, nothing is sent away while you talk. It needs a model
-                    of {MODEL_SIZE_TEXT} once, English only. It can be removed again in the settings.
+                    of {MODELS[voice.quality].size} once ({MODELS[voice.quality].label.toLowerCase()} mode), English only. It can be removed again in the settings.
                 </p>
                 <div className='voice-overlay__buttons'>
+                    <button type='button' onClick={voice.toggleQuality}>
+                        {voice.quality === 'quality' ? `Fast instead (${MODELS.fast.size})` : `Quality instead (${MODELS.quality.size})`}
+                    </button>
                     <button type='button' onClick={voice.cancel}>
                         Not now
                     </button>
@@ -112,6 +115,14 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                     </button>
                 )}
                 <LevelMeter voice={voice} />
+                <button
+                    type='button'
+                    onClick={voice.toggleQuality}
+                    disabled={voice.switching}
+                    title='Quality understands better, fast answers sooner'
+                >
+                    {MODELS[voice.quality].label}
+                </button>
                 <button type='button' onClick={voice.toggleHints} aria-expanded={voice.hintsOpen}>
                     Hints {voice.hintsOpen ? '▾' : '▸'}
                 </button>
@@ -119,12 +130,24 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                     Stop
                 </button>
             </div>
-            {status === 'loading' && voice.progress > 0 && (
+            {(status === 'loading' || voice.switching) && voice.progress > 0 && (
                 <div className='voice-overlay__progress'>
                     <span style={{ width: `${voice.progress}%` }} />
                 </div>
             )}
-            {voice.heard && <div className='voice-overlay__heard'>&ldquo;{voice.heard}&rdquo;</div>}
+            {voice.heard && (
+                <div className='voice-overlay__heard'>
+                    &ldquo;{voice.heard}&rdquo;
+                    {voice.matched && (
+                        <>
+                            <span className='voice-overlay__arrow' aria-hidden='true'>
+                                →
+                            </span>
+                            <b>{voice.matched}</b>
+                        </>
+                    )}
+                </div>
+            )}
             {voice.message && <div className='voice-overlay__message'>{voice.message}</div>}
             {voice.hintsOpen && status !== 'loading' && (
                 <div className='voice-overlay__hints'>

@@ -17,44 +17,62 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { TeaButton } from '@teatype/components';
 
-import { MODEL_SIZE_TEXT, isModelDownloaded, loadModel, removeModel } from '@/tools/speech';
+import { MODELS, isModelDownloaded, loadModel, removeModel, type tSpeechQuality } from '@/tools/speech';
 
-/**
- * The speech model of the voice mode in the settings: whether it is on this device, with the buttons to download it ahead
- * of the first use and to remove it again.
- */
-const VoiceModelSetting: React.FC<{ onMessage: (text: string, ok: boolean) => void }> = ({ onMessage }) => {
+interface iModelRowProps {
+    quality: tSpeechQuality;
+    onMessage: (text: string, ok: boolean) => void;
+}
+
+const ModelRow: React.FC<iModelRowProps> = ({ quality, onMessage }) => {
     const [downloaded, setDownloaded] = useState<boolean | null>(null);
     const [progress, setProgress] = useState<number | null>(null);
+    const model = MODELS[quality];
 
-    const refresh = useCallback(() => void isModelDownloaded().then(setDownloaded), []);
+    const refresh = useCallback(() => void isModelDownloaded(quality).then(setDownloaded), [quality]);
     useEffect(refresh, [refresh]);
 
     const download = async () => {
         setProgress(0);
         try {
-            await loadModel(setProgress);
-            onMessage('Speech model downloaded', true);
+            await loadModel(quality, setProgress);
+            onMessage(`${model.label} speech model downloaded`, true);
         } catch {
-            onMessage('The speech model could not be downloaded', false);
+            onMessage(`The ${model.label.toLowerCase()} speech model could not be downloaded`, false);
         }
         setProgress(null);
         refresh();
     };
 
     const remove = async () => {
-        await removeModel();
-        onMessage('Speech model removed', true);
+        await removeModel(quality);
+        onMessage(`${model.label} speech model removed`, true);
         refresh();
     };
 
-    if (progress !== null) return <span>{progress > 0 ? `Downloading ${progress}%` : 'Starting'}</span>;
-    if (downloaded === null) return null;
-    return downloaded ? (
-        <TeaButton onClick={() => void remove()}>Remove</TeaButton>
-    ) : (
-        <TeaButton onClick={() => void download()}>Download ({MODEL_SIZE_TEXT})</TeaButton>
+    return (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'flex-end' }}>
+            <span>{model.label}</span>
+            {progress !== null ? (
+                <span>{progress > 0 ? `Downloading ${progress}%` : 'Starting'}</span>
+            ) : downloaded === null ? null : downloaded ? (
+                <TeaButton onClick={() => void remove()}>Remove</TeaButton>
+            ) : (
+                <TeaButton onClick={() => void download()}>Download ({model.size})</TeaButton>
+            )}
+        </div>
     );
 };
+
+/**
+ * The speech models of the voice mode in the settings: whether each is on this device, with the buttons to download it ahead
+ * of the first use and to remove it again. Which one is used is switched in the bar of the voice mode.
+ */
+const VoiceModelSetting: React.FC<{ onMessage: (text: string, ok: boolean) => void }> = ({ onMessage }) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <ModelRow quality='quality' onMessage={onMessage} />
+        <ModelRow quality='fast' onMessage={onMessage} />
+    </div>
+);
 
 export default VoiceModelSetting;

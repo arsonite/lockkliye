@@ -178,6 +178,10 @@
         font: inherit;
         font-size: 12px;
 
+        &:disabled {
+            opacity: 0.5;
+        }
+
         &[aria-pressed='true'] {
             border-color: var(--accent);
         }
@@ -225,6 +229,7 @@
 
     &__bar {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
     }
@@ -268,6 +273,18 @@
         margin-top: 8px;
         color: var(--text-secondary);
         font-style: italic;
+
+        b {
+            color: var(--text-primary);
+            font-style: normal;
+            font-weight: 600;
+        }
+    }
+
+    &__arrow {
+        margin: 0 8px;
+        color: var(--accent);
+        font-style: normal;
     }
 
     &__message {

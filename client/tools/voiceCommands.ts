@@ -289,6 +289,61 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     return { type: 'unknown', heard };
 };
 
+// The command as it is shown next to what was heard, '' for what is no command
+const describeCommand = (command: tVoiceCommand, notes: iVoiceNote[], folders: iVoiceNote[]): string => {
+    const title = (items: iVoiceNote[], id: string) => items.find((item) => item.id === id)?.title ?? '';
+    switch (command.type) {
+        case 'new-note':
+            return 'New note';
+        case 'new-block':
+            return 'New block';
+        case 'from-template':
+            return 'From template';
+        case 'select-block':
+            return `Block ${command.index}`;
+        case 'type':
+            return 'Type';
+        case 'save':
+            return 'Save';
+        case 'settings':
+            return 'Settings';
+        case 'close':
+            return 'Close';
+        case 'insert-date':
+            return 'Insert date';
+        case 'insert-time':
+            return 'Insert time';
+        case 'open-note':
+            return `Open note "${title(notes, command.noteId)}"`;
+        case 'open-folder':
+            return `${command.open ? 'Open' : 'Close'} folder "${title(folders, command.folderId)}"`;
+        case 'space':
+            return `Show ${command.space}`;
+        case 'sidebar':
+            return command.open ? 'Sidebar' : 'Close sidebar';
+        case 'hints':
+            return command.open === undefined ? 'Hints' : command.open ? 'Show hints' : 'Hide hints';
+        case 'scroll':
+            return `Scroll ${command.direction === 'top' ? 'to top' : command.direction === 'bottom' ? 'to bottom' : command.direction}${command.region ? ` (${command.region})` : ''}`;
+        case 'region':
+            return 'Note';
+        case 'relative-block':
+            return command.delta === 1 ? 'Next block' : 'Previous block';
+        case 'add-component':
+            return `New ${command.kind}`;
+        case 'undo':
+            return 'Undo';
+        case 'redo':
+            return 'Redo';
+        case 'theme':
+            return command.light === undefined ? 'Switch colors' : command.light ? 'Light mode' : 'Dark mode';
+        case 'stop':
+            return 'Stop listening';
+        default:
+            return '';
+    }
+};
+
 interface iDictation {
     text: string; // What is typed, may be empty
     action?: 'send' | 'stop' | 'newline';
@@ -354,4 +409,4 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
 ];
 
 export type { iDictation, iVoiceNote, tVoiceCommand, tVoiceRegion, tVoiceScroll, tVoiceSpace };
-export { COMMAND_HINTS, isNoise, normalize, parseCommand, parseDictation };
+export { COMMAND_HINTS, describeCommand, isNoise, normalize, parseCommand, parseDictation };
