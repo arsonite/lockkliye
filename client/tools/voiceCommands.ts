@@ -196,7 +196,7 @@ const PHRASES = [
 const HOMOPHONES: Record<string, string> = {
     blog: 'block', black: 'block', blocks: 'block', plock: 'block', lock: 'block', hint: 'hints', hence: 'hints', hands: 'hints',
     tight: 'type', tape: 'type', pipe: 'type', hype: 'type', troll: 'scroll', stroll: 'scroll', scrawl: 'scroll', scrolled: 'scroll',
-    skroll: 'scroll', setting: 'settings', template: 'templates', checklists: 'checklist', timers: 'timer',
+    skroll: 'scroll', you: 'new', knew: 'new', nu: 'new', setting: 'settings', template: 'templates', checklists: 'checklist', timers: 'timer',
 };
 const VOCABULARY = Array.from(
     new Set([...PHRASES.flatMap((phrase) => phrase.split(' ')), 'block', 'folder', 'scroll', 'open', 'close', 'show', 'down', 'up', 'top', 'bottom']),

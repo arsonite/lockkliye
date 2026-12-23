@@ -189,9 +189,12 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
                     region.current = command.open ? 'sidebar' : 'note';
                     setMessage(command.open ? 'Sidebar, say "scroll down" to move it' : 'Sidebar closed');
                     break;
-                case 'hints':
-                    showHints(command.open ?? !hintsRef.current);
+                case 'hints': {
+                    const open = command.open ?? !hintsRef.current;
+                    showHints(open);
+                    setMessage(open ? 'Hints shown' : 'Hints hidden');
                     break;
+                }
                 case 'region':
                     region.current = command.region;
                     setMessage('Scrolling the note');
