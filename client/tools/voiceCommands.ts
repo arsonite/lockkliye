@@ -16,7 +16,7 @@
 // What is said while the voice mode is on, as what the app does with it
 
 // The parts of the screen that "scroll down" can move
-type tVoiceRegion = 'note' | 'sidebar' | 'hints' | 'settings';
+type tVoiceRegion = 'note' | 'sidebar' | 'hints' | 'settings' | 'picker';
 type tVoiceScroll = 'up' | 'down' | 'top' | 'bottom';
 type tVoiceSpace = 'notes' | 'templates' | 'trash' | 'archive';
 
@@ -33,6 +33,7 @@ type tVoiceCommand =
     | { type: 'insert-time' }
     | { type: 'open-note'; noteId: string }
     | { type: 'open-folder'; folderId: string; open: boolean }
+    | { type: 'pick'; kind: 'note' | 'folder'; query: string } // A numbered list to choose from, narrowed by what was said
     | { type: 'space'; space: tVoiceSpace }
     | { type: 'sidebar'; open: boolean }
     | { type: 'hints'; open?: boolean } // Not set: the other way round than now
@@ -87,10 +88,12 @@ const COMMANDS: [RegExp, tVoiceCommand][] = [
     [/^(start )?(typing|dictation|dictate|type)( mode)?$/, { type: 'type' }],
     [/^(send it|send|save it|save|save note)$/, { type: 'save' }],
     [/^(open )?settings$/, { type: 'settings' }],
-    [/^(close|exit|back from) settings$|^close( this)?$/, { type: 'close' }],
+    [/^(close|exit|back from) settings$|^(close|cancel|never mind|nevermind)( this)?$/, { type: 'close' }],
     [/^(insert|add|put in) (the |today s |todays )?(current )?date$|^today s date$|^date$/, { type: 'insert-date' }],
     [/^(insert|add|put in) (the |current )?(current )?time$|^time$/, { type: 'insert-time' }],
     [/^(stop|exit|end|quit|cancel) (listening|voice|voice mode|voice control)$|^stop$|^voice off$/, { type: 'stop' }],
+    [/^(?:open|pick|choose|list|select) (?:a |the )?note$/, { type: 'pick', kind: 'note', query: '' }],
+    [/^(?:(?:open|pick|choose|list|select|show) (?:a |the )?)?folders?$/, { type: 'pick', kind: 'folder', query: '' }],
     [/^(open |show |go to )?(the )?side ?bar$/, { type: 'sidebar', open: true }],
     [/^(close|hide) (the )?side ?bar$/, { type: 'sidebar', open: false }],
     [/^(show|open|expand) (the )?hints$/, { type: 'hints', open: true }],
@@ -189,7 +192,7 @@ const PHRASES = [
     'insert date', 'insert time', 'stop listening', 'sidebar', 'close sidebar', 'show hints', 'hide hints', 'hints',
     'trash', 'archive', 'templates', 'show notes', 'next block', 'previous block', 'new checklist', 'new table',
     'new timer', 'new code', 'undo', 'redo', 'light mode', 'dark mode', 'scroll down', 'scroll up', 'scroll to top',
-    'scroll to bottom', 'note',
+    'scroll to bottom', 'note', 'open note', 'open folder',
 ];
 
 // What a recognizer writes for the words of the commands
@@ -214,8 +217,9 @@ const correctWords = (words: string): string =>
         })
         .join(' ');
 
-// "open note X" and "open folder X" name what the name is of, so only those are searched; by likeness too. A note that is not found
-// may still be one whose title starts with "note", so that goes on to the general match, a folder that is not found does not.
+// "open note X" and "open folder X" name what the name is of, so only those are searched; by likeness too. A name that is not found
+// gives a numbered list of the likeliest ones to choose from (a pick). For a note the general match goes first, since its title
+// may start with "note".
 const PREFIXED = /^(?:(close|collapse|open|show|expand|go to|select|focus) )?(note|folder) (.+)$/;
 
 const parsePrefixed = (words: string, notes: iVoiceNote[], folders: iVoiceNote[]): tVoiceCommand | undefined => {
@@ -225,10 +229,10 @@ const parsePrefixed = (words: string, notes: iVoiceNote[], folders: iVoiceNote[]
     if (kind === 'note') {
         if (/^(close|collapse)$/.test(verb)) return undefined;
         const match = matchName(name, notes, []) ?? matchName(name, notes, [], true);
-        return match ? { type: 'open-note', noteId: match.id } : undefined;
+        return match ? { type: 'open-note', noteId: match.id } : { type: 'pick', kind: 'note', query: name };
     }
     const match = matchName(name, [], folders) ?? matchName(name, [], folders, true);
-    if (!match) return { type: 'unknown', heard: words };
+    if (!match) return /^(close|collapse)$/.test(verb) ? { type: 'unknown', heard: words } : { type: 'pick', kind: 'folder', query: name };
     return { type: 'open-folder', folderId: match.id, open: !/^(close|collapse)$/.test(verb) };
 };
 
@@ -270,7 +274,7 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     if (fixed) return fixed;
 
     const prefixed = parsePrefixed(words, notes, folders);
-    if (prefixed) return prefixed;
+    if (prefixed && (prefixed.type !== 'pick' || prefixed.kind === 'folder')) return prefixed;
 
     // Said with "note" it is a note, a folder is not looked for; the title may start with "note" itself
     const noteOnly = /^(?:(?:open|go to|show|select|focus) )?note /.test(words);
@@ -280,6 +284,7 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     const match = matchName(name, notes, pool);
     if (match?.kind === 'note') return { type: 'open-note', noteId: match.id };
     if (match) return { type: 'open-folder', folderId: match.id, open: true };
+    if (prefixed) return prefixed;
 
     // The same with the words of the commands corrected, "blog two" is block two
     const corrected = correctWords(words);
@@ -338,6 +343,8 @@ const describeCommand = (command: tVoiceCommand, notes: iVoiceNote[], folders: i
             return `Open note "${title(notes, command.noteId)}"`;
         case 'open-folder':
             return `${command.open ? 'Open' : 'Close'} folder "${title(folders, command.folderId)}"`;
+        case 'pick':
+            return command.query ? `Choose a ${command.kind} like "${command.query}"` : `Choose a ${command.kind}`;
         case 'space':
             return `Show ${command.space}`;
         case 'sidebar':
@@ -363,6 +370,26 @@ const describeCommand = (command: tVoiceCommand, notes: iVoiceNote[], folders: i
         default:
             return '';
     }
+};
+
+// The notes or folders to choose from for what was said: the ones it is like, best first; all of them if none is
+const PICK_LIMIT = 20;
+const rankItems = (items: iVoiceNote[], query: string, limit = PICK_LIMIT): iVoiceNote[] => {
+    const wanted = normalize(query);
+    if (!wanted) return items.slice(0, limit);
+    const queryWords = wanted.split(' ');
+    const scored = items
+        .map((item) => {
+            const title = normalize(item.title);
+            if (!title) return { item, score: 0 };
+            if (title.includes(wanted) || (title.length >= 4 && wanted.includes(title))) return { item, score: 1 };
+            const words = title.split(' ');
+            const wordScore = Math.max(...queryWords.flatMap((word) => words.map((other) => similarity(word, other)))) * 0.85;
+            return { item, score: Math.max(phraseSimilarity(wanted, title), wordScore) };
+        })
+        .filter(({ score }) => score >= 0.55)
+        .sort((x, y) => y.score - x.score);
+    return (scored.length ? scored.map(({ item }) => item) : items).slice(0, limit);
 };
 
 interface iDictation {
@@ -391,8 +418,9 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
         title: 'Notes',
         hints: [
             { say: '"New note"', does: 'Creates a note' },
-            { say: '"Open note" and a name', does: 'Opens that note' },
-            { say: '"Open folder" and a name', does: 'Opens that folder in the sidebar' },
+            { say: '"Open note" and a name', does: 'Opens that note, or lists the likeliest to choose from' },
+            { say: '"Open note" alone', does: 'Lists the notes with numbers, say a number to open one' },
+            { say: '"Open folder" and a name, or alone', does: 'The same for the folders of the sidebar' },
             { say: '"Close folder" and a name', does: 'Closes that folder' },
             { say: 'Just a name', does: 'Opens the note or folder with it' },
             { say: '"Trash", "Archive", "Templates", "Show notes"', does: 'Switches the list of the sidebar' },
@@ -431,4 +459,4 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
 ];
 
 export type { iDictation, iVoiceNote, tVoiceCommand, tVoiceRegion, tVoiceScroll, tVoiceSpace };
-export { COMMAND_HINTS, describeCommand, isNoise, normalize, parseCommand, parseDictation };
+export { COMMAND_HINTS, describeCommand, isNoise, normalize, parseCommand, parseDictation, rankItems };

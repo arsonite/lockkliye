@@ -26,6 +26,7 @@ import {
     isNoise,
     parseCommand,
     parseDictation,
+    rankItems,
     type iVoiceNote,
     type tVoiceRegion,
     type tVoiceSpace,
@@ -59,9 +60,16 @@ interface iVoiceActions {
     use24HourTime: boolean;
 }
 
+interface iVoicePicker {
+    kind: 'note' | 'folder';
+    items: iVoiceNote[]; // The numbers shown are the positions here plus one
+}
+
 interface iVoiceMode {
     status: tVoiceStatus;
     progress: number; // Download in percent
+    picker: iVoicePicker | null; // A numbered list of notes or folders, a number (said or tapped) opens one
+    choose: (index: number) => void; // 1 based
     heard: string; // The last thing that was understood, as said
     matched: string; // What it was taken for, '' if it is text or no command
     mode: tSpeechMode;
@@ -89,6 +97,8 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
     const [progress, setProgress] = useState(0);
     const [heard, setHeard] = useState('');
     const [matched, setMatched] = useState('');
+    const [picker, setPicker] = useState<iVoicePicker | null>(null);
+    const pickerRef = useRef<iVoicePicker | null>(null);
     const [mode, setModeState] = useState<tSpeechMode>(getMode);
     const [switching, setSwitching] = useState(false);
     const modeRef = useRef(mode);
@@ -122,14 +132,45 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         region.current = open ? 'hints' : 'note';
     }, []);
 
+    const closePicker = useCallback(() => {
+        pickerRef.current = null;
+        setPicker(null);
+        if (region.current === 'picker') region.current = 'note';
+    }, []);
+
     const stop = useCallback(() => {
+        closePicker();
         stopMicrophone.current?.();
         stopMicrophone.current = null;
         queued.current = 0;
         setWorking(false);
         setMessage('');
         changeStatus('off');
-    }, [changeStatus]);
+    }, [changeStatus, closePicker]);
+
+    // Opens the note or folder with this number of the list that is shown
+    const choose = useCallback(
+        (index: number) => {
+            const open = pickerRef.current;
+            const item = open?.items[index - 1];
+            if (!open || !item) {
+                setMessage(`No item ${index} in the list`);
+                return;
+            }
+            setMatched(`${index}: ${item.title || 'Untitled'}`);
+            closePicker();
+            if (open.kind === 'note') {
+                region.current = 'note';
+                actionsRef.current.openNote(item.id);
+                setMessage('Opened the note');
+            } else {
+                region.current = 'sidebar';
+                actionsRef.current.openFolder(item.id, true);
+                setMessage('Opened the folder');
+            }
+        },
+        [closePicker],
+    );
 
     const handleText = useCallback(
         (text: string) => {
@@ -156,8 +197,30 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             }
 
             const command = parseCommand(text, notesRef.current, foldersRef.current);
+            const open = pickerRef.current;
+            if (open) {
+                // While a list is shown a number picks from it, most other commands put it away first
+                if (command.type === 'select-block') {
+                    choose(command.index);
+                    return;
+                }
+                if (!['scroll', 'region', 'hints', 'pick'].includes(command.type)) closePicker();
+            }
             setMatched(describeCommand(command, notesRef.current, foldersRef.current));
             switch (command.type) {
+                case 'pick': {
+                    const items = rankItems(command.kind === 'note' ? notesRef.current : foldersRef.current, command.query);
+                    if (!items.length) {
+                        setMessage(command.kind === 'note' ? 'No notes' : 'No folders');
+                        break;
+                    }
+                    const next = { kind: command.kind, items };
+                    pickerRef.current = next;
+                    setPicker(next);
+                    region.current = 'picker';
+                    setMessage(`Say a number to open the ${command.kind}`);
+                    break;
+                }
                 case 'new-note':
                     region.current = 'note';
                     act.newNote();
@@ -267,7 +330,7 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
                     setMessage('Not a command, try one of the hints');
             }
         },
-        [changeStatus, showHints, stop],
+        [changeStatus, choose, closePicker, showHints, stop],
     );
 
     const handleSamples = useCallback(
@@ -372,6 +435,8 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         progress,
         heard,
         matched,
+        picker,
+        choose,
         mode,
         switching,
         selectMode,

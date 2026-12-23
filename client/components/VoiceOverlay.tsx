@@ -151,7 +151,22 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                 </div>
             )}
             {voice.message && <div className='voice-overlay__message'>{voice.message}</div>}
-            {voice.hintsOpen && status !== 'loading' && (
+            {voice.picker && (
+                <div className='voice-overlay__picker'>
+                    <h5>Say a number to open the {voice.picker.kind}</h5>
+                    <ol>
+                        {voice.picker.items.map((item, index) => (
+                            <li key={item.id}>
+                                <button type='button' onClick={() => voice.choose(index + 1)}>
+                                    <b>{index + 1}</b>
+                                    <span>{item.title || 'Untitled'}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            )}
+            {voice.hintsOpen && !voice.picker && status !== 'loading' && (
                 <div className='voice-overlay__hints'>
                     {COMMAND_HINTS.map((group) => (
                         <section key={group.title}>

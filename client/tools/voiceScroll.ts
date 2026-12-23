@@ -22,6 +22,7 @@ const ROOTS: Record<tVoiceRegion, string> = {
     sidebar: '.tea-sidebar',
     hints: '.voice-overlay__hints',
     settings: '.tea-settings',
+    picker: '.voice-overlay__picker',
 };
 
 const visible = (element: Element): boolean => element.getClientRects().length > 0;
