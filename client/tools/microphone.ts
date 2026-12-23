@@ -50,7 +50,7 @@ const levelOf = (samples: Float32Array): number => {
  */
 const startMicrophone = async (
     onUtterance: (samples: Float32Array) => void,
-    onLevel?: (level: number) => void,
+    onLevel?: (level: number, speaking: boolean) => void,
 ): Promise<() => void> => {
     const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -61,7 +61,7 @@ const startMicrophone = async (
     await context.resume();
     const source = context.createMediaStreamSource(stream);
     // Safari has no worklet for this, the processor needs a way to the output to run at all
-    const processor = context.createScriptProcessor(4096, 1, 1);
+    const processor = context.createScriptProcessor(2048, 1, 1);
     const mute = context.createGain();
     mute.gain.value = 0;
     source.connect(processor);
@@ -81,7 +81,8 @@ const startMicrophone = async (
         const ms = (samples.length / TARGET_RATE) * 1000;
         const level = levelOf(samples);
         const loud = level > Math.max(MIN_LEVEL, noise * 3);
-        onLevel?.(level);
+
+        onLevel?.(level, speaking || loud);
 
         if (!speaking) {
             if (!loud) noise = noise * 0.95 + level * 0.05;

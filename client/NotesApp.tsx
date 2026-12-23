@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react';
 
 // TeaType
 import { TeaToastContainer, useTeaToast } from '@teatype/components';
-import { NoteIcon } from '@teatype/icons';
+import { NoteIcon, QuickAccessIcon } from '@teatype/icons';
 import { edgeSwipe } from '@teatype/toolkit/gestures';
 
 // Components
@@ -28,7 +28,7 @@ import { NoteEditor } from '@/components/NoteEditor';
 import PasswordModal, { type tPasswordMode } from '@/components/PasswordModal';
 import { SettingsView } from '@/components/SettingsView';
 import { QuickAccess } from '@/components/QuickAccess';
-import { Sidebar } from '@/components/Sidebar';
+import { Sidebar, type iSidebarRequest } from '@/components/Sidebar';
 import { VoiceOverlay } from '@/components/VoiceOverlay';
 
 // Hooks
@@ -78,6 +78,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     const sidebarExpanded = mobile ? sheetOpen : store.sidebarExpanded;
     const toggleSidebar = mobile ? () => setSheetOpen((open) => !open) : store.toggleSidebar;
     const closeSheet = () => setSheetOpen(false);
+    // Shows or hides the sidebar, as a sheet on a phone
+    const showSidebar = (show: boolean) => (mobile ? setSheetOpen(show) : store.setSidebarExpanded(show));
     const hideSidebar = !!store.hideSidebar;
     useKeyboardFocus(mobile);
     // The sheet covers the whole page: an open keyboard goes away and the page is back at the top, Safari on iOS leaves the
@@ -222,24 +224,50 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
     };
 
     // Speaking to the app: what is understood is done with the same actions as the buttons
-    const voice = useVoiceMode(store.notes.filter((n) => !n.isTemplate && !isLocked(n)), {
-        newNote: () => {
-            setShowSettings(false);
-            store.createNewNote();
+    const [sidebarRequest, setSidebarRequest] = useState<iSidebarRequest | null>(null);
+    const requestSidebar = (request: Omit<iSidebarRequest, 'nonce'>) => {
+        showSidebar(true);
+        setSidebarRequest((current) => ({ ...request, nonce: (current?.nonce ?? 0) + 1 }));
+    };
+    const voice = useVoiceMode(
+        store.notes.filter((n) => !n.isTemplate && !isLocked(n)).map((n) => ({ id: n.id, title: n.title })),
+        store.folders.filter((f) => !f.isTemplate).map((f) => ({ id: f.id, title: f.name })),
+        {
+            newNote: () => {
+                setShowSettings(false);
+                store.createNewNote();
+                closeSheet();
+            },
+            newBlock: () => {
+                if (store.activeNoteId) store.addBlock(store.activeNoteId);
+            },
+            openNote: (noteId) => {
+                setShowSettings(false);
+                store.setActiveNote(noteId);
+                closeSheet();
+            },
+            openTemplates: () => setQuickOpen(true),
+            openFolder: (folderId, open) => requestSidebar({ folderId, open }),
+            openSpace: (space) => requestSidebar({ space }),
+            setSidebar: showSidebar,
+            openSettings: () => {
+                setShowSettings(true);
+                closeSheet();
+            },
+            closeSettings: () => setShowSettings(false),
+            addComponent: (kind) => {
+                if (store.activeNoteId) store.insertBlock(store.activeNoteId, kind);
+            },
+            undo: store.undo,
+            redo: store.redo,
+            setLightMode: (light) => {
+                if (light === undefined || light !== store.lightMode) store.toggleLightMode();
+            },
+            openQuickAccess: () => setQuickOpen(true),
+            save: handleSave,
+            use24HourTime: store.use24HourTime,
         },
-        newBlock: () => {
-            if (store.activeNoteId) store.addBlock(store.activeNoteId);
-        },
-        openNote: (noteId) => {
-            setShowSettings(false);
-            store.setActiveNote(noteId);
-        },
-        openTemplates: () => setQuickOpen(true),
-        openSettings: () => setShowSettings(true),
-        closeSettings: () => setShowSettings(false),
-        save: handleSave,
-        use24HourTime: store.use24HourTime,
-    });
+    );
     const voiceOn = voice.status !== 'off';
 
     // Text for the caret, from the quick access menu
@@ -490,10 +518,8 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
                     setShowSettings((open) => !open);
                     closeSheet();
                 }}
-                onOpenQuickAccess={() => {
-                    closeSheet();
-                    setQuickOpen(true);
-                }}
+                onOpenQuickAccess={mobile ? undefined : () => setQuickOpen(true)}
+                request={sidebarRequest}
                 onCloseSettings={() => setShowSettings(false)}
                 onSetPin={store.setNotePin}
                 onToggleLock={handleToggleLock}
@@ -675,6 +701,12 @@ const NotesAppContent: React.FC<{ persisted: iPersisted }> = ({ persisted }) => 
             />
 
             <VoiceOverlay voice={voice} />
+
+            {mobile && !quickOpen && !sheetOpen && (
+                <button type='button' className='quick-tab' aria-label='Quick access' onClick={() => setQuickOpen(true)}>
+                    <QuickAccessIcon />
+                </button>
+            )}
 
             <PasswordModal mode={passwordMode} onSubmit={handlePassword} onClose={closePassword} />
 

@@ -100,6 +100,7 @@ interface iSidebarProps {
     onDeleteFolderPermanently: (folderId: string) => void;
     onOpenSettings: () => void;
     onOpenQuickAccess?: () => void;
+    request?: iSidebarRequest | null;
     rememberFolderStates: boolean; // Folders stay open or closed (saved with the folder), otherwise only until a reload
     onCloseSettings: () => void;
     onSetPin: (noteId: string, pin: tPin | undefined) => void;
@@ -123,6 +124,14 @@ interface iFolderForm {
 
 // Notes and the templates new notes are made from are listed apart
 type tSpace = 'notes' | 'templates' | 'trash' | 'archive';
+
+// Something the sidebar is told to do from outside (the voice mode), the nonce makes the same request count again
+interface iSidebarRequest {
+    nonce: number;
+    space?: tSpace;
+    folderId?: string;
+    open?: boolean;
+}
 
 // An entry of the right-click menu
 interface iMenuItem {
@@ -176,6 +185,7 @@ export const Sidebar = ({
     onDeleteFolderPermanently,
     onOpenSettings,
     onOpenQuickAccess,
+    request,
     rememberFolderStates,
     onCloseSettings,
     onSetPin,
@@ -321,6 +331,29 @@ export const Sidebar = ({
     const openFolder = (folderId: string) => {
         if (isCollapsed(folderId)) setCollapsed(folderId, false);
     };
+
+    // A request from outside: another list, or a folder opened (with the folders around it) or closed
+    useEffect(() => {
+        if (!request) return;
+        if (request.space) {
+            setSpace(request.space);
+            if (settingsOpen) onCloseSettings();
+            return;
+        }
+        const folder = allFolders.find((candidate) => candidate.id === request.folderId);
+        if (!folder) return;
+        setSpace(folder.isTemplate ? 'templates' : 'notes');
+        if (settingsOpen) onCloseSettings();
+        if (request.open === false) {
+            setCollapsed(folder.id, true);
+            return;
+        }
+        for (let parent = allFolders.find((candidate) => candidate.id === folder.parentId); parent; parent = allFolders.find((candidate) => candidate.id === parent?.parentId)) {
+            setCollapsed(parent.id, false);
+        }
+        setCollapsed(folder.id, false);
+        setTimeout(() => document.querySelector(`[data-folder-id="${folder.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
+    }, [request?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const submitFolderForm = () => {
         if (!folderForm || !folderForm.name.trim()) {
@@ -1462,3 +1495,5 @@ export const Sidebar = ({
         </>
     );
 };
+
+export type { iSidebarRequest };

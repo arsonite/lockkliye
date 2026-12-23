@@ -15,11 +15,22 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { blur, breakLine, focusBlockNumber, hasFieldFocus, insertAtCaret } from '@/tools/caret';
+import { blur, breakLine, focusBlockNumber, focusRelativeBlock, hasFieldFocus, insertAtCaret } from '@/tools/caret';
 import { nowTimeText, todayText } from '@/tools/clock';
 import { startMicrophone } from '@/tools/microphone';
 import { isModelDownloaded, loadModel, transcribe } from '@/tools/speech';
-import { isNoise, parseCommand, parseDictation, type iVoiceNote } from '@/tools/voiceCommands';
+import { scrollRegion } from '@/tools/voiceScroll';
+import {
+    isNoise,
+    parseCommand,
+    parseDictation,
+    type iVoiceNote,
+    type tVoiceRegion,
+    type tVoiceSpace,
+} from '@/tools/voiceCommands';
+import type { tBlockKind } from '@/types';
+
+const HINTS_KEY = 'lockkliye-voice-hints';
 
 type tVoiceStatus =
     | 'off'
@@ -33,8 +44,16 @@ interface iVoiceActions {
     newBlock: () => void;
     openNote: (noteId: string) => void;
     openTemplates: () => void;
+    openFolder: (folderId: string, open: boolean) => void;
+    openSpace: (space: tVoiceSpace) => void;
+    setSidebar: (open: boolean) => void;
     openSettings: () => void;
     closeSettings: () => void;
+    addComponent: (kind: tBlockKind) => void;
+    undo: () => void;
+    redo: () => void;
+    setLightMode: (light?: boolean) => void; // Not set: the other way round than now
+    openQuickAccess: () => void;
     save: () => void;
     use24HourTime: boolean;
 }
@@ -45,6 +64,10 @@ interface iVoiceMode {
     heard: string; // The last thing that was understood, as said
     message: string; // What the app did with it, or why not
     working: boolean; // A sentence is being turned into text
+    hintsOpen: boolean;
+    toggleHints: () => void;
+    // Calls back with the level of the microphone (0 to 1) many times a second, without rendering the app each time
+    watchLevel: (listener: (level: number, speaking: boolean) => void) => () => void;
     toggle: () => void;
     confirmDownload: () => void;
     cancel: () => void;
@@ -55,7 +78,7 @@ interface iVoiceMode {
  * The voice mode: listens to the microphone, hands the sentences to the speech model and does what is said. While listening
  * a sentence is a command (see parseCommand), after "type" it is written to the selected block until "send it".
  */
-const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode => {
+const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoiceActions): iVoiceMode => {
     const [status, setStatus] = useState<tVoiceStatus>('off');
     const [progress, setProgress] = useState(0);
     const [heard, setHeard] = useState('');
@@ -64,15 +87,29 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
 
     const statusRef = useRef<tVoiceStatus>('off');
     const notesRef = useRef(notes);
+    const foldersRef = useRef(folders);
+    // What "scroll down" moves: the part that was spoken to last
+    const region = useRef<tVoiceRegion>('note');
+    const levelListeners = useRef(new Set<(level: number, speaking: boolean) => void>());
+    const [hintsOpen, setHintsOpen] = useState(() => localStorage.getItem(HINTS_KEY) !== 'closed');
+    const hintsRef = useRef(hintsOpen);
     const actionsRef = useRef(actions);
     const stopMicrophone = useRef<(() => void) | null>(null);
     const queued = useRef(0);
     notesRef.current = notes;
+    foldersRef.current = folders;
+    hintsRef.current = hintsOpen;
     actionsRef.current = actions;
 
     const changeStatus = useCallback((next: tVoiceStatus) => {
         statusRef.current = next;
         setStatus(next);
+    }, []);
+
+    const showHints = useCallback((open: boolean) => {
+        setHintsOpen(open);
+        localStorage.setItem(HINTS_KEY, open ? 'open' : 'closed');
+        region.current = open ? 'hints' : 'note';
     }, []);
 
     const stop = useCallback(() => {
@@ -108,9 +145,10 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
                 return;
             }
 
-            const command = parseCommand(text, notesRef.current);
+            const command = parseCommand(text, notesRef.current, foldersRef.current);
             switch (command.type) {
                 case 'new-note':
+                    region.current = 'note';
                     act.newNote();
                     setMessage('New note');
                     break;
@@ -123,10 +161,66 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
                     setMessage('Choose a template');
                     break;
                 case 'open-note':
+                    region.current = 'note';
                     act.openNote(command.noteId);
                     setMessage('Opened the note');
                     break;
+                case 'open-folder':
+                    region.current = 'sidebar';
+                    act.openFolder(command.folderId, command.open);
+                    setMessage(command.open ? 'Opened the folder' : 'Closed the folder');
+                    break;
+                case 'space':
+                    region.current = 'sidebar';
+                    act.openSpace(command.space);
+                    setMessage(command.space === 'notes' ? 'Notes' : command.space[0].toUpperCase() + command.space.slice(1));
+                    break;
+                case 'sidebar':
+                    act.setSidebar(command.open);
+                    region.current = command.open ? 'sidebar' : 'note';
+                    setMessage(command.open ? 'Sidebar, say "scroll down" to move it' : 'Sidebar closed');
+                    break;
+                case 'hints':
+                    showHints(command.open ?? !hintsRef.current);
+                    break;
+                case 'region':
+                    region.current = command.region;
+                    setMessage('Scrolling the note');
+                    break;
+                case 'scroll': {
+                    const scrolled = scrollRegion(command.region ?? region.current, command.direction);
+                    if (command.region && scrolled) region.current = scrolled;
+                    setMessage(scrolled ? `Scrolled the ${scrolled === 'hints' ? 'hints' : scrolled}` : 'Nothing to scroll');
+                    break;
+                }
+                case 'relative-block': {
+                    const index = focusRelativeBlock(command.delta);
+                    region.current = 'note';
+                    setMessage(index ? `Block ${index}, say "type" to write in it` : 'No more blocks that way');
+                    break;
+                }
+                case 'add-component':
+                    act.addComponent(command.kind);
+                    setMessage(`Added a ${command.kind}`);
+                    break;
+                case 'undo':
+                    act.undo();
+                    setMessage('Undone');
+                    break;
+                case 'redo':
+                    act.redo();
+                    setMessage('Redone');
+                    break;
+                case 'theme':
+                    act.setLightMode(command.light);
+                    setMessage('Colors switched');
+                    break;
+                case 'quick-access':
+                    act.openQuickAccess();
+                    setMessage('Quick access');
+                    break;
                 case 'select-block':
+                    region.current = 'note';
                     setMessage(focusBlockNumber(command.index) ? `Block ${command.index}, say "type" to write in it` : `No block ${command.index}`);
                     break;
                 case 'type':
@@ -141,6 +235,7 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
                     setMessage('Saved');
                     break;
                 case 'settings':
+                    region.current = 'settings';
                     act.openSettings();
                     setMessage('Settings');
                     break;
@@ -162,7 +257,7 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
                     setMessage('Not a command, try one of the hints');
             }
         },
-        [changeStatus, stop],
+        [changeStatus, showHints, stop],
     );
 
     const handleSamples = useCallback(
@@ -191,7 +286,10 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
         setMessage('');
         try {
             await loadModel(setProgress);
-            stopMicrophone.current = await startMicrophone((samples) => void handleSamples(samples));
+            stopMicrophone.current = await startMicrophone(
+                (samples) => void handleSamples(samples),
+                (level, speaking) => levelListeners.current.forEach((listener) => listener(Math.min(1, Math.sqrt(level) * 2.4), speaking)),
+            );
             changeStatus('listening');
             setMessage('Say "new note", a note\'s name or a block number');
         } catch (error) {
@@ -230,6 +328,12 @@ const useVoiceMode = (notes: iVoiceNote[], actions: iVoiceActions): iVoiceMode =
         heard,
         message,
         working,
+        hintsOpen,
+        toggleHints: () => showHints(!hintsRef.current),
+        watchLevel: (listener) => {
+            levelListeners.current.add(listener);
+            return () => void levelListeners.current.delete(listener);
+        },
         toggle,
         confirmDownload: () => void begin(),
         cancel: stop,

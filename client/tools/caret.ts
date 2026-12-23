@@ -102,6 +102,15 @@ const focusBlockNumber = (index: number): boolean => {
     return placeCaret(field);
 };
 
+// Selects the block before or after the one with the caret (the first one if there is none), false at the ends
+const focusRelativeBlock = (delta: 1 | -1): number | null => {
+    const blocks = blocksInView();
+    const current = blocks.findIndex((block) => block.contains(document.activeElement) || (lastField !== null && block.contains(lastField)));
+    const target = current === -1 ? (delta === 1 ? 0 : blocks.length - 1) : current + delta;
+    if (target < 0 || target >= blocks.length) return null;
+    return focusBlockNumber(target + 1) ? target + 1 : null;
+};
+
 // Whether a field of the note has the focus right now
 const hasFieldFocus = (): boolean => {
     const active = document.activeElement;
@@ -121,4 +130,4 @@ const blur = () => {
     window.getSelection()?.removeAllRanges();
 };
 
-export { blocksInView, blur, breakLine, focusBlockNumber, hasFieldFocus, insertAtCaret, trackCaret };
+export { blocksInView, blur, breakLine, focusBlockNumber, focusRelativeBlock, hasFieldFocus, insertAtCaret, trackCaret };

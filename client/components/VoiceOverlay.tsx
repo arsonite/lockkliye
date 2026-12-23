@@ -13,7 +13,7 @@
  * all copies or substantial portions of the Software.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { MicIcon } from '@teatype/icons';
 
@@ -25,8 +25,41 @@ import { COMMAND_HINTS } from '@/tools/voiceCommands';
  * What the voice mode shows over the app: whether it listens or types, what it understood, what can be said, and before the
  * first use the question for the download of the speech model.
  */
+const BARS = 28;
+
+// The microphone as bars that run by, the latest on the right. The bars are set directly, a render of the app for each
+// piece of sound would be too much.
+const LevelMeter: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
+    const bars = useRef<(HTMLSpanElement | null)[]>([]);
+    const history = useRef<{ level: number; speaking: boolean }[]>(Array.from({ length: BARS }, () => ({ level: 0, speaking: false })));
+
+    useEffect(
+        () =>
+            voice.watchLevel((level, speaking) => {
+                history.current.push({ level, speaking });
+                history.current.shift();
+                history.current.forEach((entry, index) => {
+                    const bar = bars.current[index];
+                    if (!bar) return;
+                    bar.style.transform = `scaleY(${Math.max(0.08, entry.level)})`;
+                    bar.classList.toggle('voice-meter__bar--speaking', entry.speaking);
+                });
+            }),
+        [voice.watchLevel], // eslint-disable-line react-hooks/exhaustive-deps
+    );
+
+    return (
+        <span className='voice-meter' aria-hidden='true'>
+            {Array.from({ length: BARS }, (_, index) => (
+                <span key={index} className='voice-meter__bar' ref={(element) => {
+                        bars.current[index] = element;
+                    }} />
+            ))}
+        </span>
+    );
+};
+
 const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
-    const [hints, setHints] = useState(true);
     const { status } = voice;
     if (status === 'off' && !voice.message) return null;
 
@@ -78,8 +111,9 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                         Stop typing
                     </button>
                 )}
-                <button type='button' onClick={() => setHints((shown) => !shown)} aria-pressed={hints}>
-                    Hints
+                <LevelMeter voice={voice} />
+                <button type='button' onClick={voice.toggleHints} aria-expanded={voice.hintsOpen}>
+                    Hints {voice.hintsOpen ? '▾' : '▸'}
                 </button>
                 <button type='button' onClick={voice.cancel}>
                     Stop
@@ -92,15 +126,22 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
             )}
             {voice.heard && <div className='voice-overlay__heard'>&ldquo;{voice.heard}&rdquo;</div>}
             {voice.message && <div className='voice-overlay__message'>{voice.message}</div>}
-            {hints && status !== 'loading' && (
-                <ul className='voice-overlay__hints'>
-                    {COMMAND_HINTS.map((hint) => (
-                        <li key={hint.say}>
-                            <b>{hint.say}</b>
-                            <span>{hint.does}</span>
-                        </li>
+            {voice.hintsOpen && status !== 'loading' && (
+                <div className='voice-overlay__hints'>
+                    {COMMAND_HINTS.map((group) => (
+                        <section key={group.title}>
+                            <h5>{group.title}</h5>
+                            <ul>
+                                {group.hints.map((hint) => (
+                                    <li key={hint.say}>
+                                        <b>{hint.say}</b>
+                                        <span>{hint.does}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
                     ))}
-                </ul>
+                </div>
             )}
         </div>
     );

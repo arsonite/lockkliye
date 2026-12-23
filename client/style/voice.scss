@@ -245,8 +245,8 @@
     }
 
     &__status {
-        flex: 1;
         font-weight: 600;
+        white-space: nowrap;
     }
 
     &__progress {
@@ -275,15 +275,33 @@
     }
 
     &__hints {
-        display: grid;
-        gap: 4px;
-        margin: 8px 0 0;
-        padding: 8px 0 0;
+        margin-top: 8px;
+        padding-top: 8px;
         border-top: 1px solid var(--border);
-        list-style: none;
         font-size: 12px;
-        max-height: 30vh;
+        max-height: 32vh;
         overflow-y: auto;
+        overscroll-behavior: contain;
+
+        h5 {
+            margin: 8px 0 4px;
+            font-size: 10px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--text-tertiary);
+
+            &:first-child {
+                margin-top: 0;
+            }
+        }
+
+        ul {
+            display: grid;
+            gap: 4px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
 
         li {
             display: flex;
@@ -291,13 +309,39 @@
         }
 
         b {
-            flex: 0 0 38%;
+            flex: 0 0 42%;
             color: var(--accent);
             font-weight: 600;
         }
 
         span {
             color: var(--text-secondary);
+        }
+    }
+}
+
+// The level of the microphone
+.voice-meter {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    height: 26px;
+    min-width: 0;
+
+    &__bar {
+        flex: 1;
+        height: 100%;
+        max-width: 4px;
+        border-radius: 2px;
+        background: var(--text-tertiary);
+        transform: scaleY(0.08);
+        transition:
+            transform 60ms linear,
+            background 100ms;
+
+        &--speaking {
+            background: var(--accent);
         }
     }
 }
@@ -336,4 +380,26 @@
             pointer-events: none;
         }
     }
+}
+
+// The small tab at the top of a phone that opens the quick access menu, for when the swipe does not come through
+.quick-tab {
+    position: fixed;
+    top: env(safe-area-inset-top);
+    left: 50%;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 18px;
+    padding: 0;
+    transform: translateX(-50%);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--glass-border);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    color: var(--accent);
+    font-size: 11px;
+    -webkit-tap-highlight-color: transparent;
 }
