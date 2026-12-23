@@ -13,65 +13,50 @@
  * all copies or substantial portions of the Software.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { TeaModelRow } from '@teatype/components';
+import useModelDownload from '@teatype/hooks/useModelDownload';
 
-import { TeaButton } from '@teatype/components';
-
-import { MODELS, isModelDownloaded, loadModel, removeModel, type tSpeechQuality } from '@/tools/speech';
+import { MODELS, engine, type tSpeechModel } from '@/tools/speech';
 
 interface iModelRowProps {
-    quality: tSpeechQuality;
+    model: tSpeechModel;
     onMessage: (text: string, ok: boolean) => void;
 }
 
-const ModelRow: React.FC<iModelRowProps> = ({ quality, onMessage }) => {
-    const [downloaded, setDownloaded] = useState<boolean | null>(null);
-    const [progress, setProgress] = useState<number | null>(null);
-    const model = MODELS[quality];
-
-    const refresh = useCallback(() => void isModelDownloaded(quality).then(setDownloaded), [quality]);
-    useEffect(refresh, [refresh]);
+const ModelRow: React.FC<iModelRowProps> = ({ model, onMessage }) => {
+    const { label, size } = MODELS[model];
+    const state = useModelDownload(engine, model);
 
     const download = async () => {
-        setProgress(0);
-        try {
-            await loadModel(quality, setProgress);
-            onMessage(`${model.label} speech model downloaded`, true);
-        } catch {
-            onMessage(`The ${model.label.toLowerCase()} speech model could not be downloaded`, false);
-        }
-        setProgress(null);
-        refresh();
+        const ok = await state.download();
+        onMessage(ok ? `${label} speech model downloaded` : `The ${label.toLowerCase()} speech model could not be downloaded`, ok);
     };
 
     const remove = async () => {
-        await removeModel(quality);
-        onMessage(`${model.label} speech model removed`, true);
-        refresh();
+        await state.remove();
+        onMessage(`${label} speech model removed`, true);
     };
 
     return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'flex-end' }}>
-            <span>{model.label}</span>
-            {progress !== null ? (
-                <span>{progress > 0 ? `Downloading ${progress}%` : 'Starting'}</span>
-            ) : downloaded === null ? null : downloaded ? (
-                <TeaButton onClick={() => void remove()}>Remove</TeaButton>
-            ) : (
-                <TeaButton onClick={() => void download()}>Download ({model.size})</TeaButton>
-            )}
-        </div>
+        <TeaModelRow
+            label={label}
+            size={size}
+            downloaded={state.downloaded}
+            progress={state.progress}
+            onDownload={() => void download()}
+            onRemove={() => void remove()}
+        />
     );
 };
 
 /**
  * The speech models of the voice mode in the settings: whether each is on this device, with the buttons to download it ahead
- * of the first use and to remove it again. Which one is used is switched in the bar of the voice mode.
+ * of the first use and to remove it again. Which mode is used is switched in the bar of the voice mode (hybrid needs both).
  */
 const VoiceModelSetting: React.FC<{ onMessage: (text: string, ok: boolean) => void }> = ({ onMessage }) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <ModelRow quality='quality' onMessage={onMessage} />
-        <ModelRow quality='fast' onMessage={onMessage} />
+        <ModelRow model='base' onMessage={onMessage} />
+        <ModelRow model='tiny' onMessage={onMessage} />
     </div>
 );
 

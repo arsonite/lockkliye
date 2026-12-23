@@ -13,7 +13,7 @@
  * all copies or substantial portions of the Software.
  */
 
-import { defineConfig, loadEnv, type UserConfig } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import eslint from 'vite-plugin-eslint';
 import { resolve } from 'path';
@@ -55,6 +55,8 @@ export const getBaseViteConfig = (): UserConfig => {
             strictPort: true,
             open: false,
             allowedHosts: ['localhost', '.homepie.net'],
+            // The speech worker of @teatype/toolkit is requested as a file of its own, which Vite only serves from these folders
+            fs: { allow: [searchForWorkspaceRoot(process.cwd()), resolve(__dirname, '../teatype/ts')] },
             // The browser talks to this origin only, the HSDB server (127.0.0.1:<LOCKKLIYE_PORT>) is not exposed
             proxy: {
                 [`${basePath}hsdb`]: {

@@ -407,7 +407,7 @@ export const SettingsView = ({
                             id: 'voice-model',
                             label: 'Speech models',
                             description:
-                                'Voice mode recognizes English speech on this device. Quality (default) understands better, fast is smaller and answers sooner; switch in the bar of the voice mode. A model is downloaded once, on first use or here. Start the mode with Ctrl+Alt+M or from the quick access menu on a phone.',
+                                'Voice mode recognizes English speech on this device. Quality (default) understands better, fast is smaller and answers sooner, hybrid uses fast for commands and quality for dictation (needs both); switch in the bar of the voice mode. A model is downloaded once, on first use or here. Start the mode with Ctrl+Alt+M or from the quick access menu on a phone.',
                             control: {
                                 type: 'custom' as const,
                                 render: () => (

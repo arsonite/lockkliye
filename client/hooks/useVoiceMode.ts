@@ -15,10 +15,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { startMicrophone } from '@teatype/toolkit/microphone';
+
 import { blur, breakLine, focusBlockNumber, focusRelativeBlock, hasTypingTarget, insertAtCaret } from '@/tools/caret';
 import { nowTimeText, todayText } from '@/tools/clock';
-import { startMicrophone } from '@/tools/microphone';
-import { MODELS, getQuality, isModelDownloaded, loadModel, setQuality, transcribe, type tSpeechQuality } from '@/tools/speech';
+import { MODES, engine, getMode, modelFor, nextMode, setMode, type tSpeechMode } from '@/tools/speech';
 import { scrollRegion } from '@/tools/voiceScroll';
 import {
     describeCommand,
@@ -63,9 +64,10 @@ interface iVoiceMode {
     progress: number; // Download in percent
     heard: string; // The last thing that was understood, as said
     matched: string; // What it was taken for, '' if it is text or no command
-    quality: tSpeechQuality;
-    switching: boolean; // The other model is being loaded
-    toggleQuality: () => void;
+    mode: tSpeechMode;
+    switching: boolean; // The model of the other mode is being loaded
+    selectMode: (mode: tSpeechMode) => void;
+    cycleMode: () => void;
     message: string; // What the app did with it, or why not
     working: boolean; // A sentence is being turned into text
     hintsOpen: boolean;
@@ -87,9 +89,9 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
     const [progress, setProgress] = useState(0);
     const [heard, setHeard] = useState('');
     const [matched, setMatched] = useState('');
-    const [quality, setQualityState] = useState<tSpeechQuality>(getQuality);
+    const [mode, setModeState] = useState<tSpeechMode>(getMode);
     const [switching, setSwitching] = useState(false);
-    const qualityRef = useRef(quality);
+    const modeRef = useRef(mode);
     const [message, setMessage] = useState('');
     const [working, setWorking] = useState(false);
 
@@ -273,7 +275,9 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             queued.current++;
             setWorking(true);
             try {
-                const text = (await transcribe(samples, qualityRef.current)).trim();
+                // Hybrid: the fast model for commands, the quality model for what is typed
+                const role = statusRef.current === 'typing' ? 'dictation' : 'command';
+                const text = (await engine.transcribe(samples, modelFor(modeRef.current, role))).trim();
                 if (statusRef.current === 'off' || isNoise(text)) return;
                 setHeard(text);
                 setMatched('');
@@ -295,7 +299,7 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         setMatched('');
         setMessage('');
         try {
-            await loadModel(qualityRef.current, setProgress);
+            await engine.load(MODES[modeRef.current].models, setProgress);
             stopMicrophone.current = await startMicrophone(
                 (samples) => void handleSamples(samples),
                 (level, speaking) => levelListeners.current.forEach((listener) => listener(Math.min(1, Math.sqrt(level) * 2.4), speaking)),
@@ -317,7 +321,7 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
             stop();
             return;
         }
-        void isModelDownloaded(qualityRef.current).then((downloaded) => {
+        void engine.isDownloaded(MODES[modeRef.current].models).then((downloaded) => {
             if (downloaded) void begin();
             else changeStatus('prompt');
         });
@@ -325,33 +329,36 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
 
     useEffect(() => stop, [stop]);
 
-    // Quality and fast: while the mode runs the other model is loaded first (downloaded if need be), what is said meanwhile is
-    // still understood by the one in use
-    const toggleQuality = useCallback(() => {
-        const next: tSpeechQuality = qualityRef.current === 'quality' ? 'fast' : 'quality';
+    // Switching the mode while it runs: the models of the new mode are loaded first (downloaded if need be), what is said
+    // meanwhile is still understood by the ones in use
+    const selectMode = useCallback((next: tSpeechMode) => {
+        if (next === modeRef.current) return;
         const apply = () => {
-            qualityRef.current = next;
-            setQualityState(next);
-            setQuality(next);
+            modeRef.current = next;
+            setModeState(next);
+            setMode(next);
         };
         if (statusRef.current !== 'listening' && statusRef.current !== 'typing') {
             if (statusRef.current === 'prompt') apply();
             return;
         }
+        const label = MODES[next].label.toLowerCase();
         void (async () => {
             setSwitching(true);
             setProgress(0);
-            setMessage(`Switching to ${MODELS[next].label.toLowerCase()} mode`);
+            setMessage(`Switching to ${label} mode`);
             try {
-                await loadModel(next, setProgress);
+                await engine.load(MODES[next].models, setProgress);
                 apply();
-                setMessage(`${MODELS[next].label} mode`);
+                setMessage(`${MODES[next].label} mode`);
             } catch {
-                setMessage(`The ${MODELS[next].label.toLowerCase()} model could not be loaded, is there a connection?`);
+                setMessage(`The ${label} model could not be loaded, is there a connection?`);
             }
             setSwitching(false);
         })();
     }, []);
+
+    const cycleMode = useCallback(() => selectMode(nextMode(modeRef.current)), [selectMode]);
 
     // A reason for a failed start is shown for a while
     useEffect(() => {
@@ -365,9 +372,10 @@ const useVoiceMode = (notes: iVoiceNote[], folders: iVoiceNote[], actions: iVoic
         progress,
         heard,
         matched,
-        quality,
+        mode,
         switching,
-        toggleQuality,
+        selectMode,
+        cycleMode,
         message,
         working,
         hintsOpen,

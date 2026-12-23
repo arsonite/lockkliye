@@ -18,7 +18,7 @@ import { useEffect, useRef } from 'react';
 import { MicIcon } from '@teatype/icons';
 
 import type { iVoiceMode } from '@/hooks/useVoiceMode';
-import { MODELS } from '@/tools/speech';
+import { MODES, ORDER } from '@/tools/speech';
 import { COMMAND_HINTS } from '@/tools/voiceCommands';
 
 /**
@@ -69,12 +69,14 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                 <h3>Download the speech model?</h3>
                 <p>
                     The voice mode recognizes speech on this device, nothing is sent away while you talk. It needs a model
-                    of {MODELS[voice.quality].size} once ({MODELS[voice.quality].label.toLowerCase()} mode), English only. It can be removed again in the settings.
+                    of {MODES[voice.mode].size} once ({MODES[voice.mode].label.toLowerCase()} mode), English only. It can be removed again in the settings.
                 </p>
                 <div className='voice-overlay__buttons'>
-                    <button type='button' onClick={voice.toggleQuality}>
-                        {voice.quality === 'quality' ? `Fast instead (${MODELS.fast.size})` : `Quality instead (${MODELS.quality.size})`}
-                    </button>
+                    {ORDER.filter((mode) => mode !== voice.mode).map((mode) => (
+                        <button key={mode} type='button' onClick={() => voice.selectMode(mode)}>
+                            {MODES[mode].label} instead ({MODES[mode].size})
+                        </button>
+                    ))}
                     <button type='button' onClick={voice.cancel}>
                         Not now
                     </button>
@@ -117,11 +119,11 @@ const VoiceOverlay: React.FC<{ voice: iVoiceMode }> = ({ voice }) => {
                 <LevelMeter voice={voice} />
                 <button
                     type='button'
-                    onClick={voice.toggleQuality}
+                    onClick={voice.cycleMode}
                     disabled={voice.switching}
-                    title='Quality understands better, fast answers sooner'
+                    title='Quality understands better, fast answers sooner, hybrid uses fast for commands and quality for typing'
                 >
-                    {MODELS[voice.quality].label}
+                    {MODES[voice.mode].label}
                 </button>
                 <button type='button' onClick={voice.toggleHints} aria-expanded={voice.hintsOpen}>
                     Hints {voice.hintsOpen ? '▾' : '▸'}
