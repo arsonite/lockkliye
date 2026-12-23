@@ -214,6 +214,30 @@ const correctWords = (words: string): string =>
         })
         .join(' ');
 
+// "open note X" and "open folder X" name what the name is of, so only those are searched; by likeness too. A note that is not found
+// may still be one whose title starts with "note", so that goes on to the general match, a folder that is not found does not.
+const PREFIXED = /^(?:(close|collapse|open|show|expand|go to|select|focus) )?(note|folder) (.+)$/;
+
+const parsePrefixed = (words: string, notes: iVoiceNote[], folders: iVoiceNote[]): tVoiceCommand | undefined => {
+    const found = PREFIXED.exec(words);
+    if (!found) return undefined;
+    const [, verb = '', kind, name] = found;
+    if (kind === 'note') {
+        if (/^(close|collapse)$/.test(verb)) return undefined;
+        const match = matchName(name, notes, []) ?? matchName(name, notes, [], true);
+        return match ? { type: 'open-note', noteId: match.id } : undefined;
+    }
+    const match = matchName(name, [], folders) ?? matchName(name, [], folders, true);
+    if (!match) return { type: 'unknown', heard: words };
+    return { type: 'open-folder', folderId: match.id, open: !/^(close|collapse)$/.test(verb) };
+};
+
+// The first words (where the verb and the "note" or "folder" are said) corrected, the name after them as it was
+const correctHead = (words: string): string => {
+    const parts = words.split(' ');
+    return [correctWords(parts.slice(0, 3).join(' ')), ...parts.slice(3)].join(' ');
+};
+
 // The commands that are said in a fixed way, undefined for anything else
 const parseFixed = (words: string): tVoiceCommand | undefined => {
     for (const [pattern, command] of COMMANDS) {
@@ -245,15 +269,15 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     const fixed = parseFixed(words);
     if (fixed) return fixed;
 
-    const folder = /^(close|collapse|open|show|expand)? ?folder (.+)$/.exec(words);
-    if (folder) {
-        const match = matchName(folder[2], [], folders) ?? matchName(folder[2], [], folders, true);
-        if (match) return { type: 'open-folder', folderId: match.id, open: !/^(close|collapse)$/.test(folder[1] ?? '') };
-        return { type: 'unknown', heard };
-    }
+    const prefixed = parsePrefixed(words, notes, folders);
+    if (prefixed) return prefixed;
 
-    const name = words.replace(/^(open|go to|show|select|note|focus)( note)? /, '');
-    const match = matchName(name, notes, folders);
+    // Said with "note" it is a note, a folder is not looked for; the title may start with "note" itself
+    const noteOnly = /^(?:(?:open|go to|show|select|focus) )?note /.test(words);
+    const pool = noteOnly ? [] : folders;
+    const name = words.replace(/^(open|go to|show|select|focus) /, '');
+    if (name === 'note') return { type: 'unknown', heard };
+    const match = matchName(name, notes, pool);
     if (match?.kind === 'note') return { type: 'open-note', noteId: match.id };
     if (match) return { type: 'open-folder', folderId: match.id, open: true };
 
@@ -262,11 +286,8 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     if (corrected !== words) {
         const again = parseFixed(corrected);
         if (again) return again;
-        const folderAgain = /^(close|collapse|open|show|expand)? ?folder (.+)$/.exec(corrected);
-        if (folderAgain) {
-            const found = matchName(folderAgain[2], [], folders, true);
-            if (found) return { type: 'open-folder', folderId: found.id, open: !/^(close|collapse)$/.test(folderAgain[1] ?? '') };
-        }
+        const prefixedAgain = parsePrefixed(correctHead(words), notes, folders);
+        if (prefixedAgain) return prefixedAgain;
     }
 
     // A command by likeness, unless a name is more like it. Close seconds that do something else are too risky to guess.
@@ -276,7 +297,7 @@ const parseCommand = (heard: string, notes: iVoiceNote[], folders: iVoiceNote[] 
     const rival = bestCommand
         ? ranked.slice(1).find((other) => other.score > best.score - 0.06 && JSON.stringify(parseFixed(other.phrase)) !== JSON.stringify(bestCommand))
         : undefined;
-    const like = matchName(name, notes, folders, true);
+    const like = matchName(name, notes, pool, true);
     const likeScore = like
         ? Math.max(
               ...[...notes, ...folders].filter((item) => item.id === like.id).map((item) => phraseSimilarity(name, normalize(item.title))),
@@ -370,9 +391,10 @@ const COMMAND_HINTS: { title: string; hints: { say: string; does: string }[] }[]
         title: 'Notes',
         hints: [
             { say: '"New note"', does: 'Creates a note' },
-            { say: 'A note\'s name', does: 'Opens that note' },
-            { say: 'A folder\'s name', does: 'Opens that folder in the sidebar' },
+            { say: '"Open note" and a name', does: 'Opens that note' },
+            { say: '"Open folder" and a name', does: 'Opens that folder in the sidebar' },
             { say: '"Close folder" and a name', does: 'Closes that folder' },
+            { say: 'Just a name', does: 'Opens the note or folder with it' },
             { say: '"Trash", "Archive", "Templates", "Show notes"', does: 'Switches the list of the sidebar' },
             { say: '"From template"', does: 'Opens the templates' },
         ],
