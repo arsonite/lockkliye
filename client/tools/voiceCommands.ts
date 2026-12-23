@@ -122,7 +122,7 @@ const REGIONS: Record<string, tVoiceRegion> = {
 const DIRECTIONS: Record<string, tVoiceScroll> = {
     down: 'down', up: 'up', top: 'top', bottom: 'bottom', 'to top': 'top', 'to the top': 'top', 'to bottom': 'bottom', 'to the bottom': 'bottom',
 };
-const SCROLL = /^(?:scroll|page)(?: (sidebar|side bar|hints|note|editor|page|settings))? (down|up|top|bottom|to top|to the top|to bottom|to the bottom)(?: (?:the )?(sidebar|side bar|hints|note|editor|page|settings))?$/;
+const SCROLL = /^(?:scroll|scrawl|scrolled|stroll|troll|skroll|page)(?: (sidebar|side bar|hints|note|editor|page|settings))? (down|up|top|bottom|to top|to the top|to bottom|to the bottom)(?: (?:the )?(sidebar|side bar|hints|note|editor|page|settings))?$/;
 
 // What is meant by a name: a note or a folder, exact first, in part only if one of them fits
 const matchName = (

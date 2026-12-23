@@ -35,13 +35,14 @@ const scrollerOf = (root: HTMLElement): HTMLElement | null => {
     return candidates.sort((a, b) => b.clientHeight - a.clientHeight)[0] ?? null;
 };
 
-// Scrolls a part of the screen, falls back to the note or the settings when it is not shown. Returns the part that moved.
+// Scrolls a part of the screen, falls back to the note or the settings only when it is not shown. Returns the part that moved.
 const scrollRegion = (region: tVoiceRegion, direction: tVoiceScroll): tVoiceRegion | null => {
     const order: tVoiceRegion[] = region === 'note' || region === 'settings' ? ['note', 'settings'] : [region, 'note', 'settings'];
     for (const candidate of order) {
         const root = document.querySelector<HTMLElement>(ROOTS[candidate]);
-        const scroller = root && visible(root) ? scrollerOf(root) : null;
-        if (!scroller) continue;
+        if (!root || !visible(root)) continue;
+        const scroller = scrollerOf(root);
+        if (!scroller) return null;
         const page = Math.max(80, scroller.clientHeight * 0.8);
         const top =
             direction === 'top' ? 0 : direction === 'bottom' ? scroller.scrollHeight : scroller.scrollTop + (direction === 'down' ? page : -page);
